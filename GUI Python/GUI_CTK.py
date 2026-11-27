@@ -95,6 +95,11 @@ GrafRadar = Figure(figsize=(5,4),dpi=130,layout="constrained")
 ax_radar = GrafRadar.add_subplot(111, projection='polar')
 GrafRadar.patch.set_facecolor("#242526")
 
+# Grafica Orbita
+GrafOrbital = Figure(figsize=(5,4),dpi=100)
+ax_Orb = GrafOrbital.add_subplot(111,projection="3d")
+GrafOrbital.patch.set_facecolor("#242526")
+
 #Funciones SatComm
 def HeartbeatIndicator():
     global ultimoHB
@@ -244,10 +249,17 @@ def ActuRadar():
     
     GraficaRadar.draw()
 
+def ActuOrbita():
+    global datosHum,datosTemp
+    ax_Orb.clear() #limpia el grafico
+    
+    GraficaOrbital.draw() #actualiza la grafica
+
 # Funcion que actualiza la GUI
 def RefreshGUI():
     ActuGraf() # Funcion que actualiza la grafica
     ActuRadar()
+    ActuOrbita()
     # Configuracion cuadrados de las alarmas
     # El cuadrado se ha guardado como un objeto, para cambiar su informacion hay que usar la funcion de ".configure", en este caso cambia el color.
     # Los primeros if buscan si el sensor/heartbeat que queremos cambiar esta en el diccionario donde hemos guardado las referencias a los cuadrados.
@@ -453,6 +465,7 @@ TabsMain.grid(row=2,column=0,padx=5,pady=5,sticky="nsew")
 # Confi de las tabs
 TabsMain.add("Grafica DHT")
 TabsMain.add("Grafica HC-SR04")
+TabsMain.add("Grafica Orbital")
 TabsMain.set("Grafica DHT")
 
 TabsMain.tab("Grafica DHT").columnconfigure(0,weight=1)
@@ -462,27 +475,43 @@ TabsMain.tab("Grafica DHT").rowconfigure(1,weight=1)
 TabsMain.tab("Grafica HC-SR04").columnconfigure(0,weight=1)
 TabsMain.tab("Grafica HC-SR04").rowconfigure(0,weight=2)
 TabsMain.tab("Grafica HC-SR04").rowconfigure(1,weight=1)
-# Marco de la grafica y de las medias
+
+TabsMain.tab("Grafica Orbital").columnconfigure(0,weight=1)
+TabsMain.tab("Grafica Orbital").rowconfigure(0,weight=2)
+TabsMain.tab("Grafica Orbital").rowconfigure(1,weight=1)
+
+# Marco de la grafica DHT y de las medias
 MarcoGraficaDHT = ctk.CTkFrame(TabsMain.tab("Grafica DHT"))
 MarcoGraficaDHT.grid(row=0,column=0,sticky="nsew")
 MarcoGraficaDHT.columnconfigure(0,weight=2)
 MarcoGraficaDHT.columnconfigure(1,weight=1)
 MarcoGraficaDHT.rowconfigure(0,weight=1)
 
-# Marco de la grafica y de las medias
+# Marco de la grafica de radar
 MarcoGraficaHCSR04 = ctk.CTkFrame(TabsMain.tab("Grafica HC-SR04"))
 MarcoGraficaHCSR04.grid(row=0,column=0,sticky="nsew")
 MarcoGraficaHCSR04.columnconfigure(0,weight=1)
 MarcoGraficaHCSR04.rowconfigure(0,weight=2)
 MarcoGraficaHCSR04.rowconfigure(1,weight=1)
 
-# Grafica
+# Marco de la grafica de radar
+MarcoGraficaOrbital = ctk.CTkFrame(TabsMain.tab("Grafica Orbital"))
+MarcoGraficaOrbital.grid(row=0,column=0,sticky="nsew")
+MarcoGraficaOrbital.columnconfigure(0,weight=1)
+MarcoGraficaOrbital.rowconfigure(0,weight=2)
+MarcoGraficaOrbital.rowconfigure(1,weight=1)
+
+# Grafica DHT
 GraficaDHT = FigureCanvasTkAgg(GrafDHT,master=MarcoGraficaDHT)
 GraficaDHT.get_tk_widget().grid(row=0,column=0,padx=5,pady=(0,5),sticky="nsew")
 
-# Grafica
+# Grafica Radar
 GraficaRadar = FigureCanvasTkAgg(GrafRadar,master=MarcoGraficaHCSR04)
 GraficaRadar.get_tk_widget().grid(row=0,column=0,padx=5,pady=(0,5),sticky="nsew")
+
+# Grafica Orbital
+GraficaOrbital = FigureCanvasTkAgg(GrafOrbital,master=MarcoGraficaOrbital)
+GraficaOrbital.get_tk_widget().grid(row=0,column=0,padx=5,pady=(0,5),sticky="nsew")
 
 #columna con valores temperatura Media:
 frameDer_temp = ctk.CTkFrame(MarcoGraficaDHT)
