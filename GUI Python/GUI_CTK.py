@@ -12,12 +12,26 @@ puntosMax = 150
 datosTemp = []
 datosHum = []
 datosRadar=[]
+datosOrbita = []
+puntosOrb = 50
+orbitaNew = False
 DHTStatus = False
 HCSR04Status = False
 ErrorSensorDHT = False
+GrafDHTViejo = True
+GrafRADARViejo = True
 ser = None
 serOpen = False
-PORT = "COM3"
+port = "/dev/ttyACM0"
+# COEs
+mu = 398600.4418 # en km^3/s^2
+RT = 6371.0 # en km
+a = 6790.0 # semieje mayor
+e = 0.0 #
+INC = np.radians(97)
+RA = np.radians(30)
+ARG = np.radians(10)
+
 # Customización
 # Diccionario de colores customizables
 ColoresConfigurables = {
@@ -63,25 +77,39 @@ contadorMediasAltas = 0
 def AbrirSerial():
     global ser, serOpen
     try:
-        ser = serial.Serial(PORT,baudrate=9600,timeout=1)
+        if ser is not None:
+            try: ser.close()
+            except Exception: pass
+        ser = serial.Serial(port,baudrate=9600,timeout=1)
         serOpen = True
-    except:
+        ser.write(f"3:{limiteTempMedia}\n".encode('utf-8'))
+    except Exception:
         print("No se ha podido abrir el puerto serie")
+        ser = None
         serOpen = False
 
 def CerrarSerial():
     global ser, serOpen
-    if serOpen:
-        ser.close()
-        serOpen = False
+    serOpen = False
+    if ser is not None:
+        try: ser.close()
+        except Exception: pass
+    ser = None
 
 def CambiarPuertoSerie():
-    global ser
+    global ser, serOpen, port
     Dialogo = ctk.CTkInputDialog(text="Introduzca el puerto serie",title="Cambio puerto serie")
+    port = Dialogo.get_input()
+    if not port: return
     try:
-        PORT = Dialogo.get_input()
-        ser.close()
-        ser = serial.Serial(PORT,baudrate=9600,timeout=1)
+        handleNuevo = serial.Serial(port,baudrate=9600,timeout=1)
+        viejo = ser
+        ser = handleNuevo
+        serOpen = True
+        if viejo is not None:
+            try: viejo.close()
+            except Exception: pass
+        ser.write(f"3:{limiteTempMedia}\n".encode('utf-8'))
     except:
         print("Puerto incorrecto")
 
@@ -96,9 +124,46 @@ ax_radar = GrafRadar.add_subplot(111, projection='polar')
 GrafRadar.patch.set_facecolor("#242526")
 
 # Grafica Orbita
-GrafOrbital = Figure(figsize=(5,4),dpi=100)
+GrafOrbital = Figure(figsize=(6,6),dpi=100)
 ax_Orb = GrafOrbital.add_subplot(111,projection="3d")
 GrafOrbital.patch.set_facecolor("#242526")
+ax_Orb.set_facecolor("#242526")
+
+# Dibujo de la tierra
+u = np.linspace(0,2*np.pi,32)
+v = np.linspace(0,np.pi,16)
+XT = np.outer(np.cos(u),np.sin(v))
+YT = np.outer(np.sin(u), np.sin(v))
+ZT = np.outer(np.ones(np.size(u)),np.cos(v))
+ax_Orb.plot_surface(XT,YT,ZT,facecolor="#57636E",edgecolor="none",alpha=0.6,zorder=1)
+
+E = np.linspace(0,2*np.pi,500,endpoint="false")
+r_ano = a * (1 - e * np.cos(E))
+nu = np.arctan2(np.sqrt(1-e**2)*np.sin(E), np.cos(E)-e)
+xo = r_ano * np.cos(nu)
+yo = r_ano * np.sin(nu)
+
+x1 = xo * np.cos(ARG) - yo * np.sin(ARG)
+y1 = xo * np.sin(ARG) + yo * np.cos(ARG)
+y2 = y1 * np.cos(INC)
+z2 = y1 * np.sin(INC)
+X_ano = x1 * np.cos(RA) - y2 * np.sin(RA)
+Y_ano = x1 * np.sin(RA) + y2 * np.cos(RA)
+Z_ano = z2
+
+LineaOrbFrente, = ax_Orb.plot(X_ano / RT,Y_ano / RT,Z_ano / RT, color="#56EC49",linewidth=2,zorder=2)
+# Pos del sat
+Marcador, = ax_Orb.plot([],[],[],'o',markersize=8,color="#E67E22",zorder=3)
+
+ax_Orb.set_xlim(-1.35,1.35)
+ax_Orb.set_ylim(-1.35,1.35)
+ax_Orb.set_zlim(-1.35,1.35)
+ax_Orb.set_box_aspect([1,1,1])
+ax_Orb.view_init(elev=25,azim=35)
+ax_Orb.set_xlabel("x RT")
+ax_Orb.set_ylabel("y RT")
+ax_Orb.set_zlabel("z RT")
+GrafOrbital.tight_layout()
 
 #Funciones SatComm
 def HeartbeatIndicator():
@@ -106,7 +171,7 @@ def HeartbeatIndicator():
     ultimoHB = time.time()
 
 def SensorDHT(Datos):
-    global datosTemp,datosHum,ErrorSensorDHT
+    global datosTemp,datosHum,ErrorSensorDHT,GrafDHTViejo
     if Datos == "E":
         ErrorSensorDHT=True
     elif ";" in Datos:
@@ -117,6 +182,7 @@ def SensorDHT(Datos):
         datosTemp.append(Temp) #añade la temperatura a la lista de datos
         datosHum.append(Hum) #añade la humedad a la lista de datos
         ErrorSensorDHT = False
+        GrafDHTViejo = True
     # Para tener la lista con los puntos especificados en puntosMAX
     if len(datosTemp) > puntosMax:
         datosTemp.pop(0) #elimina el dato mas antiguo
@@ -126,18 +192,19 @@ def SensorDHT(Datos):
         
 #para recibir la media calculada desde el satelite
 def RecibirMediaSatelite(Datos):
-    global datosMediaTemp
+    global datosMediaTemp, GrafDHTViejo
     try:
         mediaSat = float(Datos)
         datosMediaTemp.append(mediaSat)
         if len(datosMediaTemp) > puntosMax:
             datosMediaTemp.pop(0)
         AlarmaMediaTemp(mediaSat)
+        GrafDHTViejo = True
     except ValueError:
         pass
 
 def RadarDatos(Datos):
-    global datosRadar
+    global datosRadar, GrafRADARViejo
     try:
         partes = Datos.split(";")
         angulo = float(partes[0])
@@ -145,7 +212,7 @@ def RadarDatos(Datos):
         if dist == 0:
             dist = 0.1
         datosRadar.append((angulo, dist))
-        
+        GrafRADARViejo = True
         if len(datosRadar) > 3:
             datosRadar.pop(0)
     except:
@@ -153,10 +220,15 @@ def RadarDatos(Datos):
 
 def LeerDatos ():
     global ErrorSensorDHT
-    while serOpen:
-        try: #controlamos que se reciban bien los datos
-            linea = ser.readline().decode('utf-8').strip() #leemos lo recibido
-            if ":" in linea: #obtenemos los datos recibidos #comprobamos el formato
+    while True:
+        handle = ser
+        if serOpen and handle is not None:
+            try: #controlamos que se reciban bien los datos
+                linea = handle.readline().decode('utf-8').strip() #leemos lo recibido
+            except Exception:
+                time.sleep(0.1)
+                continue
+            if linea:
                 Comms = linea.split(":")
                 id = int(Comms[0])
                 Datos = str(Comms[1])
@@ -168,9 +240,10 @@ def LeerDatos ():
                     RecibirMediaSatelite(Datos)
                 elif (id == 6):
                     RadarDatos(Datos)
-        except Exception as e:
-            print(f"Error: {e}")
-            time.sleep(0.1) #pausa
+                elif (id == 8):
+                    dataOrb(Datos)
+            else:
+                time.sleep(0.1)
             
 def AlarmaMediaTemp(media_actual): #alarma por si la media supera el limite
     global contadorMediasAltas, alarmaLimiteMediaTemp, limiteTempMedia
@@ -196,9 +269,23 @@ def CalculoDatosTemp(): #calcula la media de los 10 ultimos datos de temperatura
 def cambiarLimiteTemp(choice): #cambiar el valor del limite de la temperatura media
     global limiteTempMedia
     limiteTempMedia = float(choice)
-    
+
+def dataOrb(Datos):
+    global datosOrbita, orbitaNew
+    try:
+        t,x,y,z,r = Datos.split(";")
+        t = float(t); x = float(x); y = float(y); z = float(z)
+        r = float(r)
+        datosOrbita.append((t,x,y,z,r))
+        if len(datosOrbita) > puntosOrb:
+            datosOrbita.pop(0)
+        orbitaNew=True
+    except Exception as e:
+        print(f"Error orbita{e}")
+
 #Funcion que actualiza los datos de la grafica
 def ActuGraf():
+    if TabsMain.get() != "Grafica DHT": return
     global datosHum,datosTemp
     ax.clear() #limpia el grafico
     ax.set_facecolor(ColoresConfigurables["graficaFondo"])
@@ -222,6 +309,7 @@ def ActuGraf():
     GraficaDHT.draw() #actualiza la grafica
 
 def ActuRadar():
+    if TabsMain.get() != "Grafica HC-SR04": return
     ax_radar.clear()
     ax_radar.set_facecolor(ColoresConfigurables["graficaFondo"])
     
@@ -250,43 +338,65 @@ def ActuRadar():
     GraficaRadar.draw()
 
 def ActuOrbita():
-    global datosHum,datosTemp
-    ax_Orb.clear() #limpia el grafico
-    
-    GraficaOrbital.draw() #actualiza la grafica
+    global orbitaNew
+    if not orbitaNew or len (datosOrbita) == 0:
+        return
+    if TabsMain.get() != "Grafica Orbital":
+        return
+    orbitaNew = False
+    t,x,y,z,r = datosOrbita[-1]
+    Marcador.set_data([x / RT],[y / RT])
+    Marcador.set_3d_properties([z / RT])
+    GraficaOrbital.draw()
 
 # Funcion que actualiza la GUI
 def RefreshGUI():
-    ActuGraf() # Funcion que actualiza la grafica
-    ActuRadar()
-    ActuOrbita()
+    global GrafDHTViejo, GrafRADARViejo
+    try:
+        if GrafDHTViejo:
+            ActuGraf() # Funcion que actualiza la grafica
+            GrafDHTViejo = False
+    except Exception as eD:
+        print(f"Error Actugraf{eD}")
+    try:
+        if GrafRADARViejo:
+            ActuRadar()
+            GrafRADARViejo = False
+    except Exception as eR:
+        print(f"Error RAD: {eR}")
+    try:
+        ActuOrbita()
+    except Exception as ex:
+        print(f"Error ActOrb: {ex}")
     # Configuracion cuadrados de las alarmas
     # El cuadrado se ha guardado como un objeto, para cambiar su informacion hay que usar la funcion de ".configure", en este caso cambia el color.
     # Los primeros if buscan si el sensor/heartbeat que queremos cambiar esta en el diccionario donde hemos guardado las referencias a los cuadrados.
-    colorHB = "grey"
-    colorDHT = "grey"
-    colorAlarmaMediaTemp = "grey"
-    if("Heartbeat" in Indicadores):
-        if ((time.time() - ultimoHB) < 1.0):
-            colorHB = "#4890D3"
-    if("Sensor DHT" in Indicadores):
-        if ErrorSensorDHT:
-            colorDHT = "#EB3D3D"
-    if("Alarma Media Temp" in Indicadores):
-        if alarmaLimiteMediaTemp:
-            colorAlarmaMediaTemp = "#EB3D3D"
+    try:
+        colorHB = "grey"
+        colorDHT = "grey"
+        colorAlarmaMediaTemp = "grey"
+        if("Heartbeat" in Indicadores):
+            if ((time.time() - ultimoHB) < 1.0):
+                colorHB = "#4890D3"
+        if("Sensor DHT" in Indicadores):
+            if ErrorSensorDHT:
+                colorDHT = "#EB3D3D"
+        if("Alarma Media Temp" in Indicadores):
+            if alarmaLimiteMediaTemp:
+                colorAlarmaMediaTemp = "#EB3D3D"
 
-    if len(datosMediaTemp) > 0:
-        lblMediaTiempoReal.configure(text=f"Temp. Media Actual: {datosMediaTemp[-1]:.2f} °C")
-    else:
-        lblMediaTiempoReal.configure(text="Temp. Media Actual: Esperando datos...")
-            
-    # El .configure busca en el diccionario donde esta guardado lo que qqueremos cambiar, va a el objeto y le cambia el color.
-    Indicadores["Heartbeat"].configure(fg_color=colorHB)
-    Indicadores["Sensor DHT"].configure(fg_color=colorDHT)
-    Indicadores["Alarma Media Temp"].configure(fg_color=colorAlarmaMediaTemp)
-    IniBotonDHT.configure(fg_color=ColoresConfigurables["colorDHTBoton"])
-    #InicioBotonUSO.configure(fg_color=ColoresConfigurables["colorUSOBoton"])
+        if len(datosMediaTemp) > 0:
+            lblMediaTiempoReal.configure(text=f"Temp. Media Actual: {datosMediaTemp[-1]:.2f} °C")
+        else:
+            lblMediaTiempoReal.configure(text="Temp. Media Actual: Esperando datos...")
+                
+        # El .configure busca en el diccionario donde esta guardado lo que qqueremos cambiar, va a el objeto y le cambia el color.
+        Indicadores["Heartbeat"].configure(fg_color=colorHB)
+        Indicadores["Sensor DHT"].configure(fg_color=colorDHT)
+        Indicadores["Alarma Media Temp"].configure(fg_color=colorAlarmaMediaTemp)
+        IniBotonDHT.configure(fg_color=ColoresConfigurables["colorDHTBoton"])
+    except Exception as eC:
+        print(f"Error GUI Col {eC}")    
     window.after(25, RefreshGUI)
 
 # Creación de Botones de cambio de color modulares

@@ -2,6 +2,9 @@
 #include <DHT.h>
 #include <SoftwareSerial.h>
 
+// Conversor de grados a radianes
+#define DEG2GRAD (PI / 180.0)
+
 // Definir pines
 const int trigPin = 6;
 const int echoPin = 5;
@@ -9,14 +12,31 @@ const int servoPin = 3;
 const int DHTPin = 2;
 
 // Intervalos
-const unsigned long intervalRAD = 50; // 50ms cada paso de angulo del servo
 const unsigned long intervalHB = 3000; // Heartbeat cada 3s
+unsigned long intervalRAD = 50; // 50ms cada paso de angulo del servo
 unsigned long intervalDHT = 2000; // Intervalo modificable del DHT
+unsigned long intervalOrbita = 1000;
 
 // Variables de contadores
 unsigned long LastRAD = 0;
 unsigned long LastHB = 0; 
 unsigned long LastDHT = 0;
+unsigned long lastOrbit = 0;
+unsigned long epochMs = 0;
+
+// Calculo orbital
+const float MU = 398600.4418; // Parametro gravitacional de la tierra [km^3/s^2]
+const float RT = 6371.0; // Radio tierra [km]
+// COEs
+const float A = 6790.0; // Semi eje mayor, altitud = A - RT
+const float ECC = 0.0; // Eccentricidad
+const float INC = 97.0 * DEG2GRAD; // Inclinacion
+const float RA = 30 * DEG2GRAD; // RAAN
+const float ARG = 10 * DEG2GRAD; // Argumento de periapside 
+
+const float N = sqrt(MU / (A*A*A)); // sale de las leyes de kepler
+
+const float Escala_T = 60;
 
 // Variables del servo
 int Angulo = 0;
@@ -41,13 +61,15 @@ DHT dht(DHTPin,DHT11);
 
 void setup() {
   Serial.begin(9600);
-  
+
   pinMode(trigPin, OUTPUT);
   pinMode(echoPin, INPUT);
   
   myServo.attach(servoPin);
   myServo.write(Angulo); 
   dht.begin();
+
+  epochMs = millis();
 }
 
 void loop() {
@@ -60,13 +82,17 @@ void loop() {
   if (SendRadar){
     Radar(Now);
   }
+  if (Now - lastOrbit >= intervalOrbita){
+    lastOrbit = Now;
+    datosOrbit(Now);
+  }
 }
 void SatComm(){
   if (Serial.available() > 0) {
     String cmd = Serial.readStringUntil('\n');
     cmd.trim(); 
     if (cmd.length() >= 3) {
-        char id = cmd.charAt(0);       // First char (2 or 6)
+        char id = cmd.charAt(0);
         if (id == '2') {
             char accion = cmd.charAt(2);
             if (accion == 'i') SendDHT = true;
@@ -188,4 +214,51 @@ float getDistancia() {
     return 0;
   }
   return echo * 0.034 / 2;
+}
+
+float limpiarAngulo(float a){ // mantiene el angulo entre -2pi y 2pi para el calculo del seno
+  a = fmod(a, 2.0*PI); // % pero con floats
+  if (a > PI) a -= 2.0 * PI;
+  if (a < -PI) a += 2.0 * PI;
+  return a;
+}
+
+float eqKeplerSolv(float M, float e){ // mates de la eq de kepler
+  M = limpiarAngulo(M);
+  float E = M + e * sin(M);
+  for(int k=0;k<8;k++){
+    E -= (E - e * sin(E) - M)/(1.0 -e * cos(E));
+  }
+  return E;
+}
+
+void calcOrbit(float t, float& x, float& y, float& z, float& r){
+  float M = limpiarAngulo(N * t);
+  float E = eqKeplerSolv(M, ECC);
+  float nu = atan2(sqrt(1.0 - ECC * ECC)* sin(E), cos(E)-ECC); // True anomaly
+  r = A * (1.0 - ECC * cos(E));
+
+  float xo = r * cos(nu), yo = r *sin(nu);
+  float x1 = xo * cos(ARG) - yo * sin(ARG);
+  float y1 = xo * sin(ARG) + yo * cos(ARG); 
+  float y2 = y1 * cos(INC);
+  float z2 = y1 * sin(INC);
+  x = x1 * cos(RA) - y2 * sin(RA);
+  y = x1 * sin(RA) + y2 * cos(RA);
+  z = z2;
+}
+
+void datosOrbit(unsigned long Now){
+  if (Now < epochMs) epochMs = Now;
+  float t = (Now - epochMs) / 1000.0 * Escala_T;
+  float x, y, z, r;
+  calcOrbit(t,x,y,z,r);
+
+  Serial.print("8:");
+  Serial.print(t,1); Serial.print(";");
+  Serial.print(x,2); Serial.print(";");
+  Serial.print(y,2); Serial.print(";");
+  Serial.print(z,2); Serial.print(";");
+  Serial.print(r,1);
+  Serial.println();
 }
