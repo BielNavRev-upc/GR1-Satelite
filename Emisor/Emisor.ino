@@ -117,10 +117,13 @@ void EnviarDHT(unsigned long Now){
         float h = dht.readHumidity();
         float t = dht.readTemperature();
         if (!isnan(h) && !isnan(t)){
+            String mensaje = String(t) + ";" + String(h);
+            byte checksum = calcularChecksum(mensaje);
+            
             mySerial.print("2:"); 
-            mySerial.print(t);
+            mySerial.print(mensaje);
             mySerial.print(";");
-            mySerial.println(h);
+            mySerial.println(checksum);
             if (calcularEnSatelite){
                 ProcesarMediaSatelite(t);
             }
@@ -141,9 +144,13 @@ void ProcesarMediaSatelite(float t) {
             suma += ultimos10Temp[i];
         }
         float mediaActual = suma / 10.0;
+        String mensaje = String(mediaActual);         
+        byte checksum = calcularChecksum(mensaje);
 
         mySerial.print("5:");
-        mySerial.println(mediaActual);
+        mySerial.print(mensaje);                      
+        mySerial.print(";");                          
+        mySerial.println(checksum);
 
         if (mediaActual > limiteTempMedia) {
             contadorMediasAltas++;
@@ -187,10 +194,13 @@ void Heartbeat(unsigned long Now) {
 
 void EnviarRAD(int angulo) {
   float dist = getDistancia();
+  String mensaje = String(angulo) + ";" + String(dist); 
+  byte checksum = calcularChecksum(mensaje);
+  
   mySerial.print("6:");
-  mySerial.print(angulo);
-  mySerial.print(";");
-  mySerial.println(dist);
+  mySerial.print(mensaje);                            
+  mySerial.print(";");                                
+  mySerial.println(checksum);
 }
 
 float getDistancia() {
@@ -226,14 +236,18 @@ void SimularOrbita(unsigned long Now, double inclination, int ecef){
         x = x_ecef;
         y = y_ecef;
     }
+    String mensaje = String(time) + ";" + String(x) + ";" + String(y) + ";" + String(z);
+    byte checksum = calcularChecksum(mensaje);
+   
     mySerial.print("8:");
-    mySerial.print(time);
+    mySerial.print(mensaje);
     mySerial.print(";");
-    mySerial.print(x);
-    mySerial.print(";");
-    mySerial.print(y);
-    mySerial.print(";");
-    mySerial.println(z);
-
+    mySerial.println(checksum);
   }
+}
+byte calcularChecksum(String frase){
+  unsigned int suma = 0;
+  for(unsigned int i = 0; i < frase.length(); i++)
+    suma = suma + (unsigned char)frase.charAt(i);
+  return (byte)(suma%256);
 }
