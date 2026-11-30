@@ -90,26 +90,45 @@ void SatFeedControl(String ID,String satFeed,unsigned long Now){ //Controla los 
       digitalWrite(heartbeatLED,HIGH);
       lastHeartbeatTurnOFF = Now;
    }
-   if((ID == "2:") && SendTH){
-      Serial.print(ID);
-      Serial.println(satFeed);//muestra los datos recibidos
-      lastValidTH = Now;
-   }
-   if((ID == "5:") && SendTH){
-      Serial.print(ID);
-      Serial.println(satFeed);//muestra los datos recibidos
-   }
-   if((ID == "6:") && actRadar){
-      Serial.print(ID);
-      Serial.println(satFeed);//muestra los datos recibidos
-      lastRadar = Now;
-   }
-   if(ID == "8:"){
-      Serial.print(ID);
-      Serial.println(satFeed);
-      lastOrbUpdate = Now;
+  else {
+    int puntoycoma = satFeed.lastIndexOf(';');
+      if (puntoycoma != -1) {
+         String mensajePuro = satFeed.substring(0, puntoycoma);
+         byte checksumRecibido = satFeed.substring(puntoycoma + 1).toInt();
+         
+         if (calcularChecksum(mensajePuro) != checksumRecibido) {
+            Serial.println("ERROR: Checksum incorrecto (datos corruptos)");
+            return; 
+         }
+         satFeed = mensajePuro; 
+      } else {
+         Serial.println("ERROR: Formato sin checksum");
+         return; 
+      }
+
+      // Evaluamos ID
+      if ((ID == "2:") && SendTH) {
+         Serial.print(ID);
+         Serial.println(satFeed);
+         lastValidTH = Now;
+      }
+      else if ((ID == "5:") && SendTH) {
+         Serial.print(ID);
+         Serial.println(satFeed);
+      }
+      else if ((ID == "6:") && actRadar) {
+         Serial.print(ID);
+         Serial.println(satFeed);
+         lastRadar = Now;
+      }
+      else if (ID == "8:") {
+         Serial.print(ID);
+         Serial.println(satFeed);
+         lastOrbUpdate = Now;
+      }
    }
 }
+
 void ErrorTHCheck(unsigned long Now){
    if(Now-lastValidTH >= THErrorTimeout){
       digitalWrite(ErrorTHLED,HIGH);
