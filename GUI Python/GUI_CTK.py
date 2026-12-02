@@ -6,12 +6,9 @@ import time
 import threading 
 import numpy as np
 from matplotlib.ticker import ScalarFormatter
-
 import os
 from datetime import datetime
 from tkinter import messagebox
-import customtkinter as ctk
-import numpy as np
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.figure import Figure
 from matplotlib.ticker import ScalarFormatter
@@ -131,12 +128,6 @@ GrafOrbital = Figure(figsize=(6,6),dpi=100)
 ax_Orb = GrafOrbital.add_subplot(111,projection="3d")
 GrafOrbital.patch.set_facecolor("#242526")
 ax_Orb.patch.set_facecolor("#242526")
-
-# Grafica Orbita
-GrafOrbital = Figure(figsize=(6,6),dpi=100)
-ax_Orb = GrafOrbital.add_subplot(111,projection="3d")
-GrafOrbital.patch.set_facecolor("#242526")
-ax_Orb.set_facecolor("#242526")
 
 # Dibujo de la tierra
 u = np.linspace(0,2*np.pi,32)
@@ -336,12 +327,6 @@ def ActuRadar():
     GrafRadar.tight_layout()
     
     GraficaRadar.draw()
-
-def ActuOrbita():
-    global datosHum,datosTemp
-    ax_Orb.clear() #limpia el grafico
-    
-    GraficaOrbital.draw() #actualiza la grafica
 
 def ActuOrbita():
     global orbitaNew
