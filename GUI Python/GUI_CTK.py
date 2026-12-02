@@ -1,3 +1,6 @@
+from io import text_encoding
+from operator import truediv
+
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.figure import Figure
 import customtkinter as ctk
@@ -6,6 +9,11 @@ import time
 import threading
 import numpy as np
 from matplotlib.ticker import ScalarFormatter
+from datetime import datetime
+import os
+from tkinter import messagebox
+
+fichero_eventos = "registro_eventos.txt"
 
 # Variables globales
 puntosMax = 150
@@ -28,7 +36,7 @@ port = "/dev/ttyACM0"
 mu = 398600.4418 # en km^3/s^2
 RT = 6371.0 # en km
 a = 6790.0 # semieje mayor
-e = 0.0 #eccentricidad
+e = 0.0 # Eccentricidad
 INC = np.radians(97)
 RA = np.radians(30)
 ARG = np.radians(10)
@@ -79,15 +87,17 @@ def AbrirSerial():
     try:
         ser = serial.Serial(port,baudrate=9600,timeout=1)
         serOpen = True
-    except Exception as e:
-        print(f"No se ha podido abrir el puerto serie {e}")
+        messagebox.showinfo("Puerto serie",f"Puerto {port} abierto")
+    except:
+        print("No se ha podido abrir el puerto serie")
         serOpen = False
 
 def CerrarSerial():
-    global serOpen
+    global ser, serOpen
     if serOpen:
         ser.close()
         serOpen = False
+        messagebox.showinfo("Puerto serie",f"Puerto {port} cerrado")
 
 def CambiarPuertoSerie():
     global ser
@@ -114,12 +124,6 @@ GrafOrbital = Figure(figsize=(6,6),dpi=100)
 ax_Orb = GrafOrbital.add_subplot(111,projection="3d")
 GrafOrbital.patch.set_facecolor("#242526")
 ax_Orb.patch.set_facecolor("#242526")
-
-# Grafica Orbita
-GrafOrbital = Figure(figsize=(6,6),dpi=100)
-ax_Orb = GrafOrbital.add_subplot(111,projection="3d")
-GrafOrbital.patch.set_facecolor("#242526")
-ax_Orb.set_facecolor("#242526")
 
 # Dibujo de la tierra
 u = np.linspace(0,2*np.pi,32)
@@ -163,7 +167,7 @@ def HeartbeatIndicator():
     ultimoHB = time.time()
 
 def SensorDHT(Datos):
-    global datosTemp,datosHum,ErrorSensorDHT, GrafDHTDirty
+    global datosTemp,datosHum,ErrorSensorDHT
     if Datos == "E":
         ErrorSensorDHT=True
     elif ";" in Datos:
@@ -174,7 +178,6 @@ def SensorDHT(Datos):
         datosTemp.append(Temp) #añade la temperatura a la lista de datos
         datosHum.append(Hum) #añade la humedad a la lista de datos
         ErrorSensorDHT = False
-        GrafDHTDirty = True
     # Para tener la lista con los puntos especificados en puntosMAX
     if len(datosTemp) > puntosMax:
         datosTemp.pop(0) #elimina el dato mas antiguo
@@ -195,7 +198,7 @@ def RecibirMediaSatelite(Datos):
         pass
 
 def RadarDatos(Datos):
-    global datosRadar,GrafRADARDirty
+    global datosRadar
     try:
         partes = Datos.split(";")
         angulo = float(partes[0])
@@ -203,22 +206,21 @@ def RadarDatos(Datos):
         if dist == 0:
             dist = 0.1
         datosRadar.append((angulo, dist))
-        GrafRADARDirty = True
+
         if len(datosRadar) > 3:
             datosRadar.pop(0)
     except:
         pass
 def datosOrb(Datos):
-    global datosOrbita, orbitaNew, GrafOrbitalDirty
+    global datosOrbita, orbitaNew
     try:
-        x,y,z,r = Datos.split(";")
-        x = float(x); y = float(y); z = float(z)
+        t,x,y,z,r = Datos.split(";")
+        t = float(t); x = float(x); y = float(y); z = float(z)
         r = float(r)
-        datosOrbita.append((x,y,z,r))
+        datosOrbita.append((t,x,y,z,r))
         if len(datosOrbita) > puntosOrb:
             datosOrbita.pop(0)
         orbitaNew=True
-        GrafOrbitalDirty = True
     except Exception as e:
         print(f"Error orbita{e}")
 
@@ -329,7 +331,7 @@ def ActuOrbita():
     if TabsMain.get() != "Grafica Orbital":
         return
     orbitaNew = False
-    x,y,z,r = datosOrbita[-1]
+    t,x,y,z,r = datosOrbita[-1]
     Marcador.set_data([x / RT],[y / RT])
     Marcador.set_3d_properties([z / RT])
     GraficaOrbital.draw()
@@ -362,11 +364,11 @@ def RefreshGUI():
     colorDHT = "grey"
     colorAlarmaMediaTemp = "grey"
     if("Heartbeat" in Indicadores) and ((time.time() - ultimoHB) < 1.0):
-        colorHB = "#4890D3"
+            colorHB = "#4890D3"
     if("Sensor DHT" in Indicadores) and ErrorSensorDHT:
-        colorDHT = "#EB3D3D"
-    if("Alarma Media Temp" in Indicadores) and alarmaLimiteMediaTemp :
-        colorAlarmaMediaTemp = "#EB3D3D"
+            colorDHT = "#EB3D3D"
+    if("Alarma Media Temp" in Indicadores) and alarmaLimiteMediaTemp:
+            colorAlarmaMediaTemp = "#EB3D3D"
 
     if len(datosMediaTemp) > 0:
         lblMediaTiempoReal.configure(text=f"Temp. Media Actual: {datosMediaTemp[-1]:.2f} °C")
@@ -395,8 +397,11 @@ def BotonModular(master,variableColor):
                 int(ColorNuevo,16) # Comprueba que el color se pueda pasar a un entero de base 16, es decir, hexadecimal.
                 if len(ColorNuevo)==6:
                     ColoresConfigurables[variableColor] = ColorNuevo
+                else:
+                    messagebox.showerror("Error","EL codigo hexadecimal tiene que tener 6 caracteres")
             except:
                 print("Color no valido")
+                messagebox.showerror("Error","Color no valido")
 
         if len(ColorNuevo)==6:
             ColorNuevo = f"#{ColorNuevo}"
@@ -432,6 +437,7 @@ def DHTStart():
     global DHTStatus
     if not serOpen:
         print("Puerto serie no abierto")
+        messagebox.showerror("Error","Puerto serie no abierto")
         return
     ser.write("2:i\n".encode('utf-8')) #enviamos el mensaje de iniciar
     DHTStatus = True
@@ -440,13 +446,16 @@ def DHTStop():
     global DHTStatus
     if not serOpen:
         print("Puerto serie no abierto")
+        messagebox.showerror("Error","Puerto serie no abierto")
         return
     ser.write("2:p\n".encode('utf-8')) #enviamos el mensaje de iniciar
     DHTStatus = False
+
 def DHTConfig():
     DialogoIntervaloDHT = ctk.CTkInputDialog(text="Introduce intervalo de envío de 2000 a 10000 ms",title="Intervalo nuevo")
     if not serOpen:
         print("Puerto serie no abierto")
+        messagebox.showerror("Error","Puerto serie no abierto")
         return
     try:
         IntervaloNuevo = int(DialogoIntervaloDHT.get_input())
@@ -459,6 +468,7 @@ def HCSR04Start():
     global HCSR04Status
     if not serOpen:
         print("Puerto serie no abierto")
+        messagebox.showerror("Error","Puerto serie no abierto")
         return
     ser.write("6:i\n".encode('utf-8')) #enviamos el mensaje de iniciar
     HCSR04Status = True
@@ -467,6 +477,7 @@ def HCSR04Stop():
     global HCSR04Status
     if not serOpen:
         print("Puerto serie no abierto")
+        messagebox.showerror("Error","Puerto serie no abierto")
         return
     ser.write("6:p\n".encode('utf-8')) #enviamos el mensaje de iniciar
     HCSR04Status = False
@@ -513,6 +524,53 @@ def actualizarLimite(event=None):
     except ValueError:
         pass
 
+def RegistrarEvento(tipo,descripcion):
+    hora = datetime.now()
+    linea = f"[{hora}] | [{tipo.upper()}] | {descripcion}\n"
+    try:
+        with open(fichero_eventos,"a",encoding="utf-8") as f:
+            f.write(linea)
+        try:
+            ActualizarVisorEventos()
+        except:
+            pass
+        return True
+    except Exception as e:
+        print(f"Error al guardar evento:{e}")
+        return False
+
+def LimpiarFicheroEventos():
+    try:
+        with open(fichero_eventos,"w",encoding="utf-8") as f:
+            f.write(
+                f"[{datetime.now()}] | [SISTEMA] | Registro limpiado por el usuario\n"
+            )
+        ActualizarVisorEventos()
+        lblEstadoObservacion.configure(text="Fichero limpiado con exito",textcolor="#3498D8")
+        messagebox.showinfo("Exito","El fichero se ha limpiado")
+    except Exception as e:
+        lblEstadoObservacion.configure(text="Error al limpiar el fichero.",textcolor="#E74C3C")
+        messagebox.showerror("Error",f"No se pudo limpiar el fichero: {e}")
+
+def CargarEventos(filtro_tipo="Todos",filtro_texto=""):
+    if not os.path.exists(fichero_eventos):
+        return []
+    eventos = []
+    try:
+        with open(fichero_eventos,"r",encoding="utf-8") as f:
+            for linea in f:
+                linea_limpia = linea.strip()
+                if not linea_limpia:
+                    continue
+                if (filtro_tipo != "Todos") and f"[{filtro_tipo.upper()}]" not in linea_limpia:
+                    continue
+                if filtro_texto and filtro_texto.lower() not in linea_limpia.lower():
+                    continue
+                eventos.append(linea_limpia)
+    except Exception as e:
+        print(f"Error al leer eventos: {e}")
+    return eventos
+
 # Try Abrir serial
 AbrirSerial()
 
@@ -558,6 +616,7 @@ TabsMain.grid(row=2,column=0,padx=5,pady=5,sticky="nsew")
 TabsMain.add("Grafica DHT")
 TabsMain.add("Grafica HC-SR04")
 TabsMain.add("Grafica Orbital")
+TabsMain.add("Registro de Eventos")
 TabsMain.set("Grafica DHT")
 
 TabsMain.tab("Grafica DHT").columnconfigure(0,weight=1)
@@ -571,6 +630,10 @@ TabsMain.tab("Grafica HC-SR04").rowconfigure(1,weight=1)
 TabsMain.tab("Grafica Orbital").columnconfigure(0,weight=1)
 TabsMain.tab("Grafica Orbital").rowconfigure(0,weight=2)
 TabsMain.tab("Grafica Orbital").rowconfigure(1,weight=1)
+
+TabsMain.tab("Registro de Eventos").columnconfigure(0,weight=1)
+TabsMain.tab("Registro de Eventos").columnconfigure(1,weight=2)
+TabsMain.tab("Registro de Eventos").rowconfigure(0,weight=1)
 
 # Marco de la grafica DHT y de las medias
 MarcoGraficaDHT = ctk.CTkFrame(TabsMain.tab("Grafica DHT"))
@@ -695,6 +758,70 @@ CerrarSerialBoton = ctk.CTkButton(frameInf_botones,text="Cerrar Puerto serie",co
 CerrarSerialBoton.grid(row=0,column=1,padx=5,pady=1,sticky="nsew")
 CambiarPuertoSerieBoton = ctk.CTkButton(frameInf_botones,text="⚙️",command=CambiarPuertoSerie, font=("Roboto",30))
 CambiarPuertoSerieBoton.grid(row=0,column=2,padx=5,pady=1,sticky="nsew")
+
+MarcoControlEventos = ctk.CTkFrame(TabsMain.tab("Registro de Eventos"))
+MarcoControlEventos.grid(row=0,column=0,padx=10,pady=10,sticky="nsew")
+
+ctk.CTkLabel(MarcoControlEventos,text="Añadir observación",font=("Roboto",16,"bold")).pack(pady=(15,5),padx=15,anchor="w")
+entryObservacion = ctk.CTkEntry(MarcoControlEventos,placeholder_text="Ej: salgo a comer",font=("Roboto",14),height=40)
+entryObservacion.pack(fill="x",padx=15,pady=5)
+
+lblEstadoObservacion = ctk.CTkLabel(MarcoControlEventos,text="",font=("Roboto",12))
+lblEstadoObservacion.pack(pady=2)
+
+def GuardarObservacionUsuario():
+    texto = entryObservacion.get().strip()
+    if not texto:
+        messagebox.showwarning("Atencion","El campo esta vacío")
+        lblEstadoObservacion.configure(text="El Campo está vacío",text_color="#E74C3C")
+        return
+    exito = RegistrarEvento("Observación",texto)
+    if exito:
+        messagebox.showinfo("Éxito","Mensaje registrado correctamente")
+        lblEstadoObservacion.configure("Mensaje registrado correctamente",text_color="#2ECC71")
+        entryObservacion.delete(0,"end")
+    else:
+        messagebox.showerror("Error","No se pudo registrar el mensaje")
+        lblEstadoObservacion.configure(text="Error al registrar mensaje",text_color="#E74C3C")
+
+ctk.CTkButton(MarcoControlEventos,text="Registrar observación",command=GuardarObservacionUsuario,font=("Roboto",14),fg_color="#2ECC71",hover_color="#27AE60").pack(fill="x",padx=15,pady=5)
+
+ctk.CTkButton(MarcoControlEventos,text="Limpiar / Nuevo registro",command=LimpiarFicheroEventos,font=("Roboto",14),fg_color="#C0392B",hover_color="#962D22").pack(fill="x",padx=15,pady=(0,10))
+
+ctk.CTkLabel(MarcoControlEventos,text="Filtrar eventos",font=("Roboto",16,"bold")).pack(pady=(15,5),padx=15,anchor="w")
+
+cambioFiltroTipo = ctk.CTkOptionMenu(MarcoControlEventos,values=["Todos","Comandos","Alarmas","Observación"],command = lambda e:ActualizarVisorEventos())
+cambioFiltroTipo.set("Todos")
+cambioFiltroTipo.pack(fill="x",padx=15,pady=5)
+
+entryBusqueda = ctk.CTkEntry(MarcoControlEventos,placeholder_text="Filtrar por texto o fecha",font=("Roboto",14))
+entryBusqueda.pack(fill="x",padx=15,pady=5)
+entryBusqueda.bind("<KeyRelease>",lambda e: ActualizarVisorEventos())
+
+MarcoVisorEventos = ctk.CTkFrame(TabsMain.tab("Registro de Eventos"))
+MarcoVisorEventos.grid(row=0,column=1,padx=10,pady=10,sticky="nsew")
+MarcoVisorEventos.rowconfigure(0,weight=1)
+MarcoVisorEventos.rowconfigure(1,weight=1)
+MarcoVisorEventos.columnconfigure(0,weight=1)
+
+ctk.CTkLabel(MarcoVisorEventos,text="Historial de Eventos del sistema",font=("Roboto",16,"bold")).grid(row=0,column=0,padx=15,pady=(0,15),sticky="nsew")
+
+visorTexto = ctk.CTkTextbox(MarcoVisorEventos,font=("Courier",12),state="disabled")
+visorTexto.grid(row=1,column=0,padx=15,pady=15,sticky="w")
+
+def ActualizarVisorEventos():
+    tipo_sel = cambioFiltroTipo.get()
+    texto_sel = entryBusqueda.get().strip()
+    lista = CargarEventos(filtro_tipo=tipo_sel,filtro_texto=texto_sel)
+
+    visorTexto.configure(state="normal")
+    visorTexto.delete("0.0","end")
+    if lista:
+        visorTexto.insert("0.0","\n".join(lista))
+    else:
+        visorTexto.insert("0.0","No hay eventos registrados con los filtros seleccionados.")
+    visorTexto.configure(state="disabled")
+ActualizarVisorEventos()
 
 def on_closing():
     CerrarSerial()
