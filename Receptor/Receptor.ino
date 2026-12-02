@@ -49,8 +49,10 @@ void loop(){
    }
 }
 void GroundCMDControl(){
+   if (Serial.available()==0) return;
    String GroundCMD = Serial.readStringUntil('\n');
    GroundCMD.trim();
+   if (GroundCMD.length()<2) return;
    String ID = GroundCMD.substring(0,2);
    GroundCMD.remove(0,2);
    if (ID == "2:"){
@@ -107,7 +109,6 @@ void SatFeedControl(String ID,String satFeed,unsigned long Now){ //Controla los 
    if(ID == "8:"){
       Serial.print(ID);
       Serial.println(satFeed);
-      lastOrbUpdate = Now;
    }
 }
 void ErrorTHCheck(unsigned long Now){
