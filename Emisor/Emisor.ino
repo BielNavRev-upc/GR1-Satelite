@@ -1,6 +1,9 @@
-#include <Servo.h>
-#include <DHT.h>
 #include <SoftwareSerial.h>
+//#include <Servo.h>
+#include <DHT.h>
+
+// Conversor de grados a radianes
+#define DEG2GRAD (PI / 180.0)
 
 // Definir pines
 const int trigPin = 6;
@@ -9,21 +12,37 @@ const int servoPin = 3;
 const int DHTPin = 2;
 
 // Intervalos
-const unsigned long intervalRAD = 50; // 50ms cada paso de angulo del servo
+const unsigned long intervalRAD = 1000; // 50ms cada paso de angulo del servo
 const unsigned long intervalHB = 3000; // Heartbeat cada 3s
-const unsigned long intervalORB = 1000; // Time in milliseconds between each orbit simulation update
+const unsigned long intervalOrbita = 2500; // Time in milliseconds between each orbit simulation update
 unsigned long intervalDHT = 2000; // Intervalo modificable del DHT
 
 // Variables de contadores
 unsigned long LastRAD = 0;
-unsigned long LastHB = 0; 
+unsigned long LastHB = 0;
 unsigned long LastDHT = 0;
-unsigned long LastOrbUpdate = 0;
+unsigned long lastOrbit = 0;
+unsigned long epochMs = 0;
+
+// Calculo orbital
+const float MU = 398600.4418; // Parametro gravitacional de la tierra [km^3/s^2]
+const float RT = 6371.0; // Radio tierra [km]
+// COEs
+const float A = 6790.0; // Semi eje mayor, altitud = A - RT
+const float ECC = 0.0; // Eccentricidad
+const float INC = 97.0 * DEG2GRAD; // Inclinacion
+const float RA = 30 * DEG2GRAD; // RAAN
+const float ARG = 10 * DEG2GRAD; // Argumento de periapside
+
+const float N = sqrt(MU / (A*A*A)); // sale de las leyes de kepler
+
+const float Escala_T = 60;
+
 
 // Variables del servo
 int Angulo = 0;
-int Direccion = 1; 
-Servo myServo;
+int Direccion = 1;
+//Servo myServo;
 
 // Variables bool globales
 bool SendRadar = false;
@@ -39,32 +58,21 @@ int totalTemperaturas = 0;
 int contadorMediasAltas = 0;
 bool alarmaMediaActiva = false;
 
-//Constantes de orbita
-const double G = 6.67430e-11;  // Gravitational constant (m^3 kg^-1 s^-2)
-const double M = 5.97219e24;   // Mass of Earth (kg)
-const double R_EARTH = 6371000;  // Radius of Earth (meters)
-const double ALTITUDE = 400000;  // Altitude of satellite above Earth's surface (meters)
-const double EARTH_ROTATION_RATE = 7.2921159e-5;  // Earth's rotational rate (radians/second)
-const double  TIME_COMPRESSION = 90.0; // Time compression factor (90x)
-const double inclination = 0;
-bool ecef = true;
-
-//Variables de orbita
-double real_orbital_period;  // Real orbital period of the satellite (seconds)
-double r;  // Total distance from Earth's center to satellite (meters)
+SoftwareSerial mySerial(10,11);
 
 DHT dht(DHTPin,DHT11);
-SoftwareSerial mySerial(10, 11);
 
 void setup() {
   mySerial.begin(9600);
-  
+
   pinMode(trigPin, OUTPUT);
   pinMode(echoPin, INPUT);
-  
-  myServo.attach(servoPin);
-  myServo.write(Angulo); 
+
+  //myServo.attach(servoPin);
+  //myServo.write(Angulo);
   dht.begin();
+
+  epochMs = millis();
 }
 
 void loop() {
@@ -77,19 +85,22 @@ void loop() {
   if (SendRadar){
     Radar(Now);
   }
-  SimularOrbita(Now, inclination, ecef);
+  if (Now - lastOrbit >= intervalOrbita){
+    lastOrbit = Now;
+    datosOrbit(Now);
+  }
 }
 void SatComm(){
   if (mySerial.available() > 0) {
     String cmd = mySerial.readStringUntil('\n');
-    cmd.trim(); 
+    cmd.trim();
     if (cmd.length() >= 3) {
         char id = cmd.charAt(0);       // First char (2 or 6)
         if (id == '2') {
             char accion = cmd.charAt(2);
             if (accion == 'i') SendDHT = true;
             else if (accion == 'p') SendDHT = false;
-        } 
+        }
         else if (id == '3') limiteTempMedia = cmd.substring(2).toFloat();
         if(id == '4'){
             char accion = cmd.charAt(2);
@@ -103,7 +114,7 @@ void SatComm(){
             char accion = cmd.charAt(2);
             if (accion == 'i') SendRadar = true;
             else if (accion == 'p') SendRadar = false;
-        } 
+        }
         else if (id == '7'){
             intervalDHT = cmd.substring(2).toInt();
         }
@@ -117,10 +128,13 @@ void EnviarDHT(unsigned long Now){
         float h = dht.readHumidity();
         float t = dht.readTemperature();
         if (!isnan(h) && !isnan(t)){
-            mySerial.print("2:"); 
-            mySerial.print(t);
+            String mensaje = String(t)+";"+String(h);
+            byte checksum = calcularChecksum(mensaje);
+
+            mySerial.print("2:");
+            mySerial.print(mensaje);
             mySerial.print(";");
-            mySerial.println(h);
+            mySerial.println(checksum);
             if (calcularEnSatelite){
                 ProcesarMediaSatelite(t);
             }
@@ -134,16 +148,20 @@ void ProcesarMediaSatelite(float t) {
     if (totalTemperaturas < 10) {
         totalTemperaturas++;
     }
-    
+
     if (totalTemperaturas == 10) {
         float suma = 0;
         for (int i = 0; i < 10; i++) {
             suma += ultimos10Temp[i];
         }
         float mediaActual = suma / 10.0;
+        String mensaje = String(mediaActual);
+        byte checksum = calcularChecksum(mensaje);
 
         mySerial.print("5:");
-        mySerial.println(mediaActual);
+        mySerial.print(mensaje);
+        mySerial.print(";");
+        mySerial.println(checksum);
 
         if (mediaActual > limiteTempMedia) {
             contadorMediasAltas++;
@@ -158,13 +176,13 @@ void ProcesarMediaSatelite(float t) {
     }
 }
 
-// Funciones del Radar 
+// Funciones del Radar
 void Radar(unsigned long Now) {
     if (Now - LastRAD >= intervalRAD) {
         LastRAD = Now;
-        
+
         Angulo += Direccion;
-        
+
         if (Angulo >= 180) {
           Angulo = 180;
           Direccion = -1;
@@ -172,8 +190,8 @@ void Radar(unsigned long Now) {
           Angulo = 0;
           Direccion = 1;
         }
-        
-        myServo.write(Angulo);
+
+        //myServo.write(Angulo);
         EnviarRAD(Angulo);
     }
 }
@@ -181,16 +199,18 @@ void Radar(unsigned long Now) {
 void Heartbeat(unsigned long Now) {
   if (Now - LastHB >= intervalHB) {
     LastHB = Now;
-    Serial.println("1:");
+    mySerial.println("1:");
   }
 }
 
 void EnviarRAD(int angulo) {
   float dist = getDistancia();
+  String mensaje = String(angulo)+";"+String(dist);
+  byte checksum = calcularChecksum(mensaje);
   mySerial.print("6:");
-  mySerial.print(angulo);
+  mySerial.print(mensaje);
   mySerial.print(";");
-  mySerial.println(dist);
+  mySerial.println(checksum);
 }
 
 float getDistancia() {
@@ -200,40 +220,62 @@ float getDistancia() {
   delayMicroseconds(10);
   digitalWrite(trigPin, LOW);
 
-  long echo = pulseIn(echoPin, HIGH, 25000); 
-  
+  long echo = pulseIn(echoPin, HIGH, 25000);
+
   if (echo == 0) {
     return 0;
   }
   return echo * 0.034 / 2;
 }
 
-void SimularOrbita(unsigned long Now, double inclination, int ecef){
-  if(Now-LastOrbUpdate>=intervalORB){
-    LastOrbUpdate=Now;
-    double time = (Now / 1000) * TIME_COMPRESSION;  // Real orbital time
-    r = R_EARTH + ALTITUDE;
-    real_orbital_period = 2 * PI * sqrt(pow(r, 3) / (G * M));
-    double angle = 2 * PI * (time / real_orbital_period);  // Angle in radians
-    double x = r * cos(angle);  // X-coordinate (meters)
-    double y = r * sin(angle) * cos(inclination);  // Y-coordinate (meters)
-    double z = r * sin(angle) * sin(inclination);  // Z-coordinate (meters)
+float limpiarAngulo(float a){ // mantiene el angulo entre -2pi y 2pi para el calculo del seno
+  a = fmod(a, 2.0*PI); // % pero con floats
+  if (a > PI) a -= 2.0 * PI;
+  if (a < -PI) a += 2.0 * PI;
+  return a;
+}
 
-    if (ecef) {
-        double theta = EARTH_ROTATION_RATE * time;
-        double x_ecef = x * cos(theta) - y * sin(theta);
-        double y_ecef = x * sin(theta) + y * cos(theta);
-        x = x_ecef;
-        y = y_ecef;
-    }
-    mySerial.print("8:");
-    mySerial.print(time);
-    mySerial.print(";");
-    mySerial.print(x);
-    mySerial.print(";");
-    mySerial.print(y);
-    mySerial.print(";");
-    mySerial.println(z);
-
+float eqKeplerSolv(float M, float e){ // mates de la eq de kepler
+  M = limpiarAngulo(M);
+  float E = M + e * sin(M);
+  for(int k=0;k<8;k++){
+    E -= (E - e * sin(E) - M)/(1.0 -e * cos(E));
   }
+  return E;
+}
+
+void calcOrbit(float t, float& x, float& y, float& z, float& r){
+  float M = limpiarAngulo(N * t);
+  float E = eqKeplerSolv(M, ECC);
+  float nu = atan2(sqrt(1.0 - ECC * ECC)* sin(E), cos(E)-ECC); // True anomaly
+  r = A * (1.0 - ECC * cos(E));
+
+  float xo = r * cos(nu), yo = r *sin(nu);
+  float x1 = xo * cos(ARG) - yo * sin(ARG);
+  float y1 = xo * sin(ARG) + yo * cos(ARG);
+  float y2 = y1 * cos(INC);
+  float z2 = y1 * sin(INC);
+  x = x1 * cos(RA) - y2 * sin(RA);
+  y = x1 * sin(RA) + y2 * cos(RA);
+  z = z2;
+}
+
+void datosOrbit(unsigned long Now){
+  if (Now < epochMs) epochMs = Now;
+  float t = (Now - epochMs) / 1000.0 * Escala_T;
+  float x, y, z, r;
+  calcOrbit(t,x,y,z,r);
+  String mensaje = String(t)+";"+String(x)+";"+String(y)+";"+String(z)+";"+String(r);
+  byte checksum = calcularChecksum(mensaje);
+  mySerial.print("8:");
+  mySerial.print(mensaje);
+  myserial.print(";");
+  mySerial.println(checksum);
+}
+byte calcularChecksum(String Frase){
+    unsigned int suma = 0;
+    for (unsigned int i = 0; i < Frase.length(),i++){
+    suma += (unsigned char)Frase.charAt(i);
+    }
+    return (byte)(suma%256);
 }
