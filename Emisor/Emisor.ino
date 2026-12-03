@@ -36,7 +36,7 @@ const float ARG = 10 * DEG2GRAD; // Argumento de periapside
 
 const float N = sqrt(MU / (A*A*A)); // sale de las leyes de kepler
 
-const float Escala_T = 60;
+const float Escala_T = 30;
 
 
 // Variables del servo
@@ -269,12 +269,12 @@ void datosOrbit(unsigned long Now){
   byte checksum = calcularChecksum(mensaje);
   mySerial.print("8:");
   mySerial.print(mensaje);
-  myserial.print(";");
+  mySerial.print(";");
   mySerial.println(checksum);
 }
 byte calcularChecksum(String Frase){
     unsigned int suma = 0;
-    for (unsigned int i = 0; i < Frase.length(),i++){
+    for (unsigned int i = 0; i < Frase.length();i++){
     suma += (unsigned char)Frase.charAt(i);
     }
     return (byte)(suma%256);

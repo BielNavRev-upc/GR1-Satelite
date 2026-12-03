@@ -1,6 +1,3 @@
-from io import text_encoding
-from operator import truediv
-
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.figure import Figure
 import customtkinter as ctk
@@ -31,7 +28,7 @@ GrafOrbitalDirty = True
 orbitaNew = False
 ser = None
 serOpen = False
-port = "/dev/ttyACM0"
+port = "/dev/ttyACM1"
 #Orbitas
 mu = 398600.4418 # en km^3/s^2
 RT = 6371.0 # en km
@@ -167,7 +164,7 @@ def HeartbeatIndicator():
     ultimoHB = time.time()
 
 def SensorDHT(Datos):
-    global datosTemp,datosHum,ErrorSensorDHT
+    global datosTemp,datosHum,ErrorSensorDHT, GrafDHTDirty
     if Datos == "E":
         ErrorSensorDHT=True
     elif ";" in Datos:
@@ -178,6 +175,7 @@ def SensorDHT(Datos):
         datosTemp.append(Temp) #añade la temperatura a la lista de datos
         datosHum.append(Hum) #añade la humedad a la lista de datos
         ErrorSensorDHT = False
+        GrafDHTDirty = True
     # Para tener la lista con los puntos especificados en puntosMAX
     if len(datosTemp) > puntosMax:
         datosTemp.pop(0) #elimina el dato mas antiguo
@@ -187,18 +185,19 @@ def SensorDHT(Datos):
 
 #para recibir la media calculada desde el satelite
 def RecibirMediaSatelite(Datos):
-    global datosMediaTemp
+    global datosMediaTemp, GrafDHTDirty
     try:
         mediaSat = float(Datos)
         datosMediaTemp.append(mediaSat)
         if len(datosMediaTemp) > puntosMax:
             datosMediaTemp.pop(0)
         AlarmaMediaTemp(mediaSat)
+        GrafDHTDirty = True
     except ValueError:
         pass
 
 def RadarDatos(Datos):
-    global datosRadar
+    global datosRadar,GrafRADARDirty
     try:
         partes = Datos.split(";")
         angulo = float(partes[0])
@@ -206,13 +205,13 @@ def RadarDatos(Datos):
         if dist == 0:
             dist = 0.1
         datosRadar.append((angulo, dist))
-
+        GrafRADARDirty = True
         if len(datosRadar) > 3:
             datosRadar.pop(0)
     except:
         pass
 def datosOrb(Datos):
-    global datosOrbita, orbitaNew
+    global datosOrbita, orbitaNew, GrafOrbitalDirty
     try:
         t,x,y,z,r = Datos.split(";")
         t = float(t); x = float(x); y = float(y); z = float(z)
@@ -221,11 +220,12 @@ def datosOrb(Datos):
         if len(datosOrbita) > puntosOrb:
             datosOrbita.pop(0)
         orbitaNew=True
+        GrafOrbitalDirty = True
     except Exception as e:
         print(f"Error orbita{e}")
-
+def calcularChecksum(frase):
+    return sum(ord(c) for c in frase)%256
 def LeerDatos ():
-    global ErrorSensorDHT
     while serOpen:
         try: #controlamos que se reciban bien los datos
             linea = ser.readline().decode('utf-8').strip() #leemos lo recibido
@@ -233,6 +233,20 @@ def LeerDatos ():
                 Comms = linea.split(":")
                 id = int(Comms[0])
                 Datos = str(Comms[1])
+                if id != 1 and Datos and not (id == 2 and Datos == "E"):
+                    if ";" not in Datos:
+                        print(f"Checksum no encontrado en mensaje id {id}")
+                        continue
+                    payload, _, checksum_str = Datos.rpartition(";")
+                    try:
+                        checksum_recibido = int(checksum_str)
+                    except ValueError:
+                        print(f"Checksum invalido en mensaje id {id}")
+                        continue
+                    if calcularChecksum(payload) != checksum_recibido:
+                        print(f"Checksum incorrecto en mensaje id {id}")
+                        continue
+                    Datos = payload
                 if (id == 1):
                     HeartbeatIndicator()
                 elif (id == 2):

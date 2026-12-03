@@ -95,25 +95,25 @@ void SatFeedControl(String ID,String satFeed,unsigned long Now){ //Controla los 
             String mensajePuro = satFeed.substring(0, puntoycoma);
             byte checksumRecibido = satFeed.substring(puntoycoma+1).toInt();
             if(calcularChecksum(mensajePuro)!=checksumRecibido){
-                return
+                return;
             }
-        }
-        satFeed = mensajePuro;
-        if((ID == "2:") && SendTH){
-            Serial.print(ID);
-            Serial.println(satFeed);//muestra los datos recibidos
-            lastValidTH = Now;
-        } else if((ID == "5:") && SendTH){
-            Serial.print(ID);
-            Serial.println(satFeed);//muestra los datos recibidos
-        } else if((ID == "6:") && actRadar){
-            Serial.print(ID);
-            Serial.println(satFeed);//muestra los datos recibidos
-            lastRadar = Now;
-        } else if(ID == "8:"){
-            Serial.print(ID);
-            Serial.println(satFeed);
-            lastOrbUpdate = Now;
+            satFeed = mensajePuro + ";" + String(checksumRecibido);
+            if((ID == "2:") && SendTH){
+                Serial.print(ID);
+                Serial.println(satFeed);//muestra los datos recibidos
+                lastValidTH = Now;
+            } else if((ID == "5:") && SendTH){
+                Serial.print(ID);
+                Serial.println(satFeed);//muestra los datos recibidos
+            } else if((ID == "6:") && actRadar){
+                Serial.print(ID);
+                Serial.println(satFeed);//muestra los datos recibidos
+                lastRadar = Now;
+            } else if(ID == "8:"){
+                Serial.print(ID);
+                Serial.println(satFeed);
+                LastOrbUpdate = Now;
+            }
         }
     }
 }
@@ -130,8 +130,8 @@ void ErrorTHCheck(unsigned long Now){
 }
 byte calcularChecksum(String Frase){
     unsigned int suma = 0;
-    for (unsigned int i = 0; i < Frase.length(),i++){
+    for (unsigned int i = 0; i < Frase.length();i++){
     suma += (unsigned char)Frase.charAt(i);
     }
-    return (byte)(suma%256)
+    return (byte)(suma%256);
 }
