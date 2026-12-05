@@ -1,5 +1,5 @@
 #include <SoftwareSerial.h>
-SoftwareSerial radio(11, 10); // (RX = D10, TX = D11)
+SoftwareSerial radio(10, 11); // (RX = D10, TX = D11)
 
 #define MY_ID 1      // set to 1 or 2
 #define PEER_ID 2    // the other board's ID

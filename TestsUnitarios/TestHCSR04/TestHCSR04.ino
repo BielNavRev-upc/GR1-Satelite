@@ -4,8 +4,8 @@
  */
 
 // Define pins
-const int trigPin = 10;
-const int echoPin = 9;
+const int trigPin = 6;
+const int echoPin = 5;
 
 // Variables for calculations
 long duration;
@@ -54,5 +54,5 @@ void loop() {
   }
 
   // Wait a bit before the next measurement
-  delay(200);
+  delay(1000);
 }
