@@ -28,7 +28,7 @@ GrafOrbitalDirty = True
 orbitaNew = False
 ser = None
 serOpen = False
-port = "/dev/ttyACM1"
+port = "/dev/ttyACM2"
 #Orbitas
 mu = 398600.4418 # en km^3/s^2
 RT = 6371.0 # en km
@@ -82,7 +82,7 @@ contadorMediasAltas = 0
 def AbrirSerial():
     global ser, serOpen
     try:
-        ser = serial.Serial(port,baudrate=9600,timeout=1)
+        ser = serial.Serial(port,baudrate=115200,timeout=1)
         serOpen = True
         messagebox.showinfo("Puerto serie",f"Puerto {port} abierto")
     except:
@@ -102,7 +102,7 @@ def CambiarPuertoSerie():
     try:
         port = Dialogo.get_input()
         ser.close()
-        ser = serial.Serial(port,baudrate=9600,timeout=1)
+        ser = serial.Serial(port,baudrate=115200,timeout=1)
     except:
         print("Puerto incorrecto")
 
@@ -453,7 +453,7 @@ def DHTStart():
         print("Puerto serie no abierto")
         messagebox.showerror("Error","Puerto serie no abierto")
         return
-    ser.write("2:i\n".encode('utf-8')) #enviamos el mensaje de iniciar
+    ser.write("2:1\n".encode('utf-8')) #enviamos el mensaje de iniciar
     DHTStatus = True
 
 def DHTStop():
@@ -462,7 +462,7 @@ def DHTStop():
         print("Puerto serie no abierto")
         messagebox.showerror("Error","Puerto serie no abierto")
         return
-    ser.write("2:p\n".encode('utf-8')) #enviamos el mensaje de iniciar
+    ser.write("2:1\n".encode('utf-8')) #enviamos el mensaje de iniciar
     DHTStatus = False
 
 def DHTConfig():
@@ -484,7 +484,7 @@ def HCSR04Start():
         print("Puerto serie no abierto")
         messagebox.showerror("Error","Puerto serie no abierto")
         return
-    ser.write("6:i\n".encode('utf-8')) #enviamos el mensaje de iniciar
+    ser.write("6:1\n".encode('utf-8')) #enviamos el mensaje de iniciar
     HCSR04Status = True
 
 def HCSR04Stop():
@@ -493,7 +493,7 @@ def HCSR04Stop():
         print("Puerto serie no abierto")
         messagebox.showerror("Error","Puerto serie no abierto")
         return
-    ser.write("6:p\n".encode('utf-8')) #enviamos el mensaje de iniciar
+    ser.write("6:1\n".encode('utf-8')) #enviamos el mensaje de iniciar
     HCSR04Status = False
 
 # Funcion para crear indicadores de sensores y el heartbeat de manera modular asi no hay que escribirlo muchas veces
