@@ -82,7 +82,7 @@ contadorMediasAltas = 0
 def AbrirSerial():
     global ser, serOpen
     try:
-        ser = serial.Serial(port,baudrate=9600,timeout=1)
+        ser = serial.Serial(port,baudrate=115200,timeout=1)
         serOpen = True
         messagebox.showinfo("Puerto serie",f"Puerto {port} abierto")
     except:
@@ -102,7 +102,7 @@ def CambiarPuertoSerie():
     try:
         port = Dialogo.get_input()
         ser.close()
-        ser = serial.Serial(port,baudrate=9600,timeout=1)
+        ser = serial.Serial(port,baudrate=115200,timeout=1)
     except:
         print("Puerto incorrecto")
 
@@ -230,14 +230,14 @@ def LeerDatos ():
         try: #controlamos que se reciban bien los datos
             linea = ser.readline().decode('utf-8').strip() #leemos lo recibido
             if ":" in linea: #obtenemos los datos recibidos #comprobamos el formato
-                Comms = linea.split(":")
+                Comms = linea.split(":",1)
                 id = int(Comms[0])
                 Datos = str(Comms[1])
                 if id != 1 and Datos and not (id == 2 and Datos == "E"):
                     if ";" not in Datos:
                         print(f"Checksum no encontrado en mensaje id {id}")
                         continue
-                    payload, _, checksum_str = Datos.rpartition(";")
+                    payload, _, checksum_str = linea.rpartition(";")
                     try:
                         checksum_recibido = int(checksum_str)
                     except ValueError:
@@ -246,11 +246,11 @@ def LeerDatos ():
                     if calcularChecksum(payload) != checksum_recibido:
                         print(f"Checksum incorrecto en mensaje id {id}")
                         continue
-                    Datos = payload
+                    Datos = payload.split(":",1)[1]
                 if (id == 1):
                     HeartbeatIndicator()
                 elif (id == 2):
-                    SensorDHT(payload)
+                    SensorDHT(Datos)
                 elif (id == 5):
                     RecibirMediaSatelite(Datos)
                 elif (id == 6):
@@ -453,7 +453,7 @@ def DHTStart():
         print("Puerto serie no abierto")
         messagebox.showerror("Error","Puerto serie no abierto")
         return
-    ser.write("2:i\n".encode('utf-8')) #enviamos el mensaje de iniciar
+    ser.write("2:1\n".encode('utf-8')) #enviamos el mensaje de iniciar
     DHTStatus = True
 
 def DHTStop():
@@ -462,7 +462,7 @@ def DHTStop():
         print("Puerto serie no abierto")
         messagebox.showerror("Error","Puerto serie no abierto")
         return
-    ser.write("2:p\n".encode('utf-8')) #enviamos el mensaje de iniciar
+    ser.write("2:0\n".encode('utf-8')) #enviamos el mensaje de iniciar
     DHTStatus = False
 
 def DHTConfig():
@@ -484,7 +484,7 @@ def HCSR04Start():
         print("Puerto serie no abierto")
         messagebox.showerror("Error","Puerto serie no abierto")
         return
-    ser.write("6:i\n".encode('utf-8')) #enviamos el mensaje de iniciar
+    ser.write("6:1\n".encode('utf-8')) #enviamos el mensaje de iniciar
     HCSR04Status = True
 
 def HCSR04Stop():
@@ -493,8 +493,22 @@ def HCSR04Stop():
         print("Puerto serie no abierto")
         messagebox.showerror("Error","Puerto serie no abierto")
         return
-    ser.write("6:p\n".encode('utf-8')) #enviamos el mensaje de iniciar
+    ser.write("6:0\n".encode('utf-8')) #enviamos el mensaje de iniciar
     HCSR04Status = False
+
+def OrbitaStart():
+    if not serOpen:
+        print("Puerto serie no abierto")
+        messagebox.showerror("Error","Puerto serie no abierto")
+        return
+    ser.write("8:1\n".encode('utf-8')) #enviamos el mensaje de iniciar
+
+def OrbitaStop():
+    if not serOpen:
+        print("Puerto serie no abierto")
+        messagebox.showerror("Error","Puerto serie no abierto")
+        return
+    ser.write("8:0\n".encode('utf-8')) #enviamos el mensaje de iniciar
 
 # Funcion para crear indicadores de sensores y el heartbeat de manera modular asi no hay que escribirlo muchas veces
 def AgregarIndicador(nombre_texto):
@@ -738,7 +752,7 @@ frameInf_botones.rowconfigure(0,weight=0)
 frameInf_botones.columnconfigure(0,weight=1)
 frameInf_botones.columnconfigure(1,weight=1)
 
-#Marco superior de los botones
+#Marco inferior de los botones
 frame_botones2 = ctk.CTkFrame(TabsMain.tab("Grafica HC-SR04"))
 frame_botones2.grid(row=1,column=0, columnspan=2, padx=10,pady=10,sticky="nsew")
 frame_botones2.rowconfigure(0,weight=0)
@@ -756,6 +770,21 @@ PararBotonHCSR04 = ctk.CTkButton(frame_botones2,text="⏸️",command=HCSR04Stop
 PararBotonHCSR04.grid(row=1,column=1,padx=5,pady=5,sticky="nsew")
 BotonConfiHCSR04 = ctk.CTkButton(frame_botones2,text="⚙️",command=DHTConfig, font=("Roboto",50),text_color="black",)
 BotonConfiHCSR04.grid(row=1,column=2,padx=5,pady=5,sticky="nsew")
+
+#Marco orbita de los botones
+frame_botones3 = ctk.CTkFrame(TabsMain.tab("Grafica Orbital"))
+frame_botones3.grid(row=1,column=0, columnspan=2, padx=10,pady=10,sticky="nsew")
+frame_botones3.rowconfigure(0,weight=0)
+frame_botones3.rowconfigure(1,weight=1)
+frame_botones3.columnconfigure(0,weight=2)
+frame_botones3.columnconfigure(1,weight=2)
+titulobotones3 = ctk.CTkLabel(frame_botones3,text="Controles Orbita",font=("Roboto",15),anchor="w")
+titulobotones3.grid(row=0,column=0,columnspan=3,sticky="ew",padx=15,pady=(8,0))
+
+IniBotonOrbita = ctk.CTkButton(frame_botones3,text="▶️",command=OrbitaStart, font=("Roboto",50),fg_color=ColoresConfigurables["colorDHTBoton"],text_color="black",)
+IniBotonOrbita.grid(row=1,column=0,padx=5,pady=5,sticky="nsew")
+PararBotonOrbita = ctk.CTkButton(frame_botones3,text="⏸️",command=OrbitaStop, font=("Roboto",50),fg_color=ColoresConfigurables["colorDHTBoton"],text_color="black",)
+PararBotonOrbita.grid(row=1,column=1,padx=5,pady=5,sticky="nsew")
 
 #Marco inferior de los botones
 frameInf_botones = ctk.CTkFrame(window,height=20)
