@@ -12,10 +12,17 @@ const int servoPin = 3;
 const int DHTPin = 2;
 
 // Intervalos
+<<<<<<< HEAD
 const unsigned long intervalRAD = 3000; // 50ms cada paso de angulo del servo
 const unsigned long intervalHB = 6000; // Heartbeat cada 3s
 const unsigned long intervalOrbita = 10000; // Time in milliseconds between each orbit simulation update
 unsigned long intervalDHT = 4000; // Intervalo modificable del DHT
+=======
+const unsigned long intervalRAD = 1000; // 50ms cada paso de angulo del servo
+const unsigned long intervalHB = 3000; // Heartbeat cada 3s
+const unsigned long intervalOrbita = 2500; // Time in milliseconds between each orbit simulation update
+unsigned long intervalDHT = 2000; // Intervalo modificable del DHT
+>>>>>>> origin/master
 
 // Variables de contadores
 unsigned long LastRAD = 0;
@@ -64,7 +71,10 @@ DHT dht(DHTPin,DHT11);
 
 void setup() {
   mySerial.begin(9600);
+<<<<<<< HEAD
   Serial.begin(19200); // debugger
+=======
+>>>>>>> origin/master
 
   pinMode(trigPin, OUTPUT);
   pinMode(echoPin, INPUT);
@@ -89,22 +99,31 @@ void loop() {
   if (Now - lastOrbit >= intervalOrbita){
     lastOrbit = Now;
     datosOrbit(Now);
+<<<<<<< HEAD
     Serial.println("EnviarOrb Call");
+=======
+>>>>>>> origin/master
   }
 }
 void SatComm(){
   if (mySerial.available() > 0) {
     String cmd = mySerial.readStringUntil('\n');
     cmd.trim();
+<<<<<<< HEAD
     Serial.print(cmd);
     Serial.println(": CMD");
+=======
+>>>>>>> origin/master
     if (cmd.length() >= 3) {
         char id = cmd.charAt(0);       // First char (2 or 6)
         if (id == '2') {
             char accion = cmd.charAt(2);
             if (accion == 'i') SendDHT = true;
             else if (accion == 'p') SendDHT = false;
+<<<<<<< HEAD
             Serial.println("Recibo ID 2");
+=======
+>>>>>>> origin/master
         }
         else if (id == '3') limiteTempMedia = cmd.substring(2).toFloat();
         if(id == '4'){
@@ -226,7 +245,10 @@ void EnviarRAD(int angulo) {
   mySerial.print(mensaje);
   mySerial.print(";");
   mySerial.println(checksum);
+<<<<<<< HEAD
   Serial.println("Send RADAR");
+=======
+>>>>>>> origin/master
 }
 
 float getDistancia() {
@@ -281,13 +303,20 @@ void datosOrbit(unsigned long Now){
   float t = (Now - epochMs) / 1000.0 * Escala_T;
   float x, y, z, r;
   calcOrbit(t,x,y,z,r);
+<<<<<<< HEAD
   String mensaje = String(x)+";"+String(y)+";"+String(z);
+=======
+  String mensaje = String(t)+";"+String(x)+";"+String(y)+";"+String(z)+";"+String(r);
+>>>>>>> origin/master
   byte checksum = calcularChecksum(mensaje);
   mySerial.print("8:");
   mySerial.print(mensaje);
   mySerial.print(";");
   mySerial.println(checksum);
+<<<<<<< HEAD
   Serial.println("Orbit send");
+=======
+>>>>>>> origin/master
 }
 byte calcularChecksum(String Frase){
     unsigned int suma = 0;

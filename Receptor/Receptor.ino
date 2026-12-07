@@ -56,6 +56,12 @@ void GroundCMDControl(){
 void SatFeedControl(String ID,String satFeed,unsigned long Now){ //Controla los datos (el feed) que llega del satelite
     if(ID == "1:"){
         Serial.println(ID);
+<<<<<<< HEAD
+=======
+        heartbeat = true;
+        digitalWrite(heartbeatLED,HIGH);
+        lastHeartbeatTurnOFF = Now;
+>>>>>>> origin/master
     } else {
         int puntoycoma = satFeed.lastIndexOf(';');
         if (puntoycoma != -1){
@@ -65,6 +71,7 @@ void SatFeedControl(String ID,String satFeed,unsigned long Now){ //Controla los 
                 return;
             }
             satFeed = mensajePuro + ";" + String(checksumRecibido);
+<<<<<<< HEAD
             if(ID == "2:"){
                 Serial.print(ID);
                 Serial.println(satFeed);//muestra los datos recibidos
@@ -88,3 +95,42 @@ byte calcularChecksum(String Frase){
     }
     return (byte)(suma%256);
 }
+=======
+            if((ID == "2:") && SendTH){
+                Serial.print(ID);
+                Serial.println(satFeed);//muestra los datos recibidos
+                lastValidTH = Now;
+            } else if((ID == "5:") && SendTH){
+                Serial.print(ID);
+                Serial.println(satFeed);//muestra los datos recibidos
+            } else if((ID == "6:") && actRadar){
+                Serial.print(ID);
+                Serial.println(satFeed);//muestra los datos recibidos
+                lastRadar = Now;
+            } else if(ID == "8:"){
+                Serial.print(ID);
+                Serial.println(satFeed);
+                LastOrbUpdate = Now;
+            }
+        }
+    }
+}
+void ErrorTHCheck(unsigned long Now){
+   if(Now-lastValidTH >= THErrorTimeout){
+      digitalWrite(ErrorTHLED,HIGH);
+      if(Now-lastErrorTH >= SendErrorTHInterval){
+         Serial.println("2:E");
+         lastErrorTH = Now;
+      }
+   } else {
+      digitalWrite(ErrorTHLED,LOW);
+   }
+}
+byte calcularChecksum(String Frase){
+    unsigned int suma = 0;
+    for (unsigned int i = 0; i < Frase.length();i++){
+    suma += (unsigned char)Frase.charAt(i);
+    }
+    return (byte)(suma%256);
+}
+>>>>>>> origin/master
