@@ -10,7 +10,8 @@ bool myTurn = true;
 const uint8_t maxCMD = 20;
 uint8_t count = 0;
 
-const unsigned long POLL_MS  = 1000;  // idle: hand the floor to the satellite every 3 s
+const unsigned long POLL_MS  = 500;
+const unsigned long TURN_WATCHDOG = 2500;  
 
 String GCMD;
 String GCMDBuffer[maxCMD];
@@ -52,25 +53,38 @@ void SATDownlink(){
   }
 }
 
+bool checksumOK(const String &line, String &body){
+  int idx = line.lastIndexOf(';');                       
+  if (idx < 0) return false;                             
+  String chk = line.substring(idx + 1);
+  if (chk.length() == 0 || chk.length() > 3) return false;   
+  for (unsigned int i = 0; i < chk.length(); i++){
+    if (!isDigit(chk.charAt(i))) return false;           
+  }
+  body = line.substring(0, idx);                         
+  long val = chk.toInt();
+  if (val > 255) return false;                          
+  return calcularChecksum(body) == (byte)val;            
+}
+
 void SATDataProcessing(String line){
   String ID = line.substring(0,2);
-  String payload = line.substring(2);
+  String payload = line.substring(2);                    
   lastRxMs = millis();               
   if (ID == "1:"){                    // heartbeat
     Serial.println(line);             
-  } else if (ID == "2:") {           
-    Serial.print(ID);
-    Serial.println(payload);
-  } else if (ID == "6:"){
-    Serial.print(ID);
-    Serial.println(payload);
-  } else if (ID == "8:"){
-    Serial.print(ID);
-    Serial.println(payload);
-  }
-  else if ((ID == "0:") && (payload == "EoT")) {   
+  } else if ((ID == "0:") && (payload == "EoT")) {
     giveTurn(true, millis());         
     Serial.println("MyTurn");
+  } else if ((ID == "2:") && (payload == "E")) {         
+    Serial.println(line);
+  } else if ((ID == "2:") || (ID == "5:") || (ID == "6:") || (ID == "8:")) {   // data frames carry a checksum
+    String body;
+    if (checksumOK(line, body)) {
+      Serial.println(line);                              
+    } else {
+      Serial.print("CHK ERR "); Serial.println(line);    // Debug: corrupted frame dropped
+    }
   }
 }
 
@@ -79,7 +93,13 @@ void giveTurn(bool mine, unsigned long now){
   turnTime = now;
   lastRxMs = now;
 }
-
+byte calcularChecksum(String Frase){
+    unsigned int suma = 0;
+    for (unsigned int i = 0; i < Frase.length();i++){
+    suma += (unsigned char)Frase.charAt(i);
+    }
+    return (byte)(suma%256);
+}
 void setup() {
   Serial.begin(115200);
   LoRa.begin(9600);
@@ -99,5 +119,12 @@ void loop() {
   } else {
     // Listen
     SATDownlink();
+    unsigned long t = millis();
+    if (t-lastRxMs >= TURN_WATCHDOG){
+      SATUplink();
+      LoRa.println("0:EoT");
+      giveTurn(false,t);
+      Serial.println("WDG");
+    }
   }
 }
