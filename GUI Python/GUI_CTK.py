@@ -9,6 +9,7 @@ from matplotlib.ticker import ScalarFormatter
 from datetime import datetime
 import os
 from tkinter import messagebox
+from PIL import Image
 
 fichero_eventos = "registro_eventos.txt"
 
@@ -118,17 +119,32 @@ GrafRadar.patch.set_facecolor("#242526")
 
 # Grafica Orbita
 GrafOrbital = Figure(figsize=(6,6),dpi=100)
-ax_Orb = GrafOrbital.add_subplot(111,projection="3d")
+ax_Orb = GrafOrbital.add_subplot(111,projection="3d",computed_zorder=False)
 GrafOrbital.patch.set_facecolor("#242526")
 ax_Orb.patch.set_facecolor("#242526")
+#poner la imagen de la tierra
+RUTA_TIERRA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tierra.jpg")
+RES_LON = 250
+RES_LAT = 150
 
-# Dibujo de la tierra
-u = np.linspace(0,2*np.pi,32)
-v = np.linspace(0,np.pi,16)
+try:
+    imgTierra = Image.open(RUTA_TIERRA).convert("RGB").resize((RES_LON, RES_LAT), Image.LANCZOS)
+    coloresTierra = np.asarray(imgTierra) / 255.0
+    coloresTierra = np.transpose(coloresTierra, (1, 0, 2))
+    TexturaTierraOK = True
+except:
+    print(f"No se ha podido cargar {RUTA_TIERRA}")
+    TexturaTierraOK = False
+
+u = np.linspace(-np.pi,np.pi,RES_LON)
+v = np.linspace(0,np.pi,RES_LAT)
 XT = np.outer(np.cos(u),np.sin(v))
 YT = np.outer(np.sin(u), np.sin(v))
 ZT = np.outer(np.ones(np.size(u)),np.cos(v))
-ax_Orb.plot_surface(XT,YT,ZT,facecolor="#57636E",edgecolor="none",alpha=0.6,zorder=1)
+if TexturaTierraOK:
+    ax_Orb.plot_surface(XT,YT,ZT,facecolors=coloresTierra,rstride=1,cstride=1,shade=False,antialiased=False,linewidth=0,zorder=1)
+else:
+    ax_Orb.plot_surface(XT,YT,ZT,facecolor="#57636E",edgecolor="none",alpha=0.6,zorder=1)
 
 E = np.linspace(0,2*np.pi,500,endpoint="false")
 r_ano = a * (1 - e * np.cos(E))
@@ -144,8 +160,9 @@ X_ano = x1 * np.cos(RA) - y2 * np.sin(RA)
 Y_ano = x1 * np.sin(RA) + y2 * np.cos(RA)
 Z_ano = z2
 
-LineaOrbFrente, = ax_Orb.plot(X_ano / RT,Y_ano / RT,Z_ano / RT, color="#56EC49",linewidth=2,zorder=2)
-# Pos del sat
+LineaOrbFrente, = ax_Orb.plot([],[],[], color="#56EC49",linewidth=2,zorder=2)
+LineaOrbAtras,  = ax_Orb.plot([],[],[], color="#56EC49",linewidth=2,zorder=0)
+
 Marcador, = ax_Orb.plot([],[],[],'o',markersize=8,color="#E67E22",zorder=3)
 
 ax_Orb.set_xlim(-1.35,1.35)
@@ -153,10 +170,32 @@ ax_Orb.set_ylim(-1.35,1.35)
 ax_Orb.set_zlim(-1.35,1.35)
 ax_Orb.set_box_aspect([1,1,1])
 ax_Orb.view_init(elev=25,azim=35)
-ax_Orb.set_xlabel("x RT")
-ax_Orb.set_ylabel("y RT")
-ax_Orb.set_zlabel("z RT")
+ax_Orb.set_xlabel("x RT", color="#56EC49")
+ax_Orb.set_ylabel("y RT", color="#56EC49")
+ax_Orb.set_zlabel("z RT", color="#56EC49")
 GrafOrbital.tight_layout()
+ax_Orb.tick_params(axis="both", colors= "#56EC49")
+
+PosSat = None
+VistaAnterior = None
+#para evitar que la grafica de la tierra se sobreponga a la orbita dependiendo del angulo
+def ActuLineasOrbita(forzar=False):
+    global VistaAnterior
+    vista = (ax_Orb.elev, ax_Orb.azim, getattr(ax_Orb, "roll", 0))
+    if not forzar and vista == VistaAnterior:
+        return
+    VistaAnterior = vista
+    el = np.radians(ax_Orb.elev)
+    az = np.radians(ax_Orb.azim)
+    d = np.array([np.cos(el)*np.cos(az), np.cos(el)*np.sin(az), np.sin(el)])
+    frente = (X_ano*d[0] + Y_ano*d[1] + Z_ano*d[2]) >= 0
+    xs, ys, zs = X_ano/RT, Y_ano/RT, Z_ano/RT
+    LineaOrbFrente.set_data_3d(np.where(frente,xs,np.nan), np.where(frente,ys,np.nan), np.where(frente,zs,np.nan))
+    LineaOrbAtras.set_data_3d(np.where(~frente,xs,np.nan), np.where(~frente,ys,np.nan), np.where(~frente,zs,np.nan))
+    if PosSat is not None:
+        Marcador.set_zorder(3 if np.dot(PosSat, d) >= 0 else 0)
+
+ActuLineasOrbita(forzar=True)
 
 #Funciones SatComm
 def HeartbeatIndicator():
@@ -339,15 +378,18 @@ def ActuRadar():
     GraficaRadar.draw()
 
 def ActuOrbita():
-    global orbitaNew
+    global orbitaNew, PosSat
     if not orbitaNew or len (datosOrbita) == 0:
         return
     if TabsMain.get() != "Grafica Orbital":
         return
     orbitaNew = False
     x,y,z = datosOrbita[-1]
+    PosSat = np.array([x,y,z])
     Marcador.set_data([x / RT],[y / RT])
     Marcador.set_3d_properties([z / RT])
+    #evita que 
+    ActuLineasOrbita(forzar=True)
     GraficaOrbital.draw()
 
 # Funcion que actualiza la GUI
@@ -695,6 +737,10 @@ GraficaRadar.get_tk_widget().grid(row=0,column=0,padx=5,pady=(0,5),sticky="nsew"
 # Grafica Orbital
 GraficaOrbital = FigureCanvasTkAgg(GrafOrbital,master=MarcoGraficaOrbital)
 GraficaOrbital.get_tk_widget().grid(row=0,column=0,padx=5,pady=(0,5),sticky="nsew")
+#actualiza punto de vista orbita
+def AlMoverRatonOrbita(event):
+    ActuLineasOrbita()
+GraficaOrbital.mpl_connect("motion_notify_event", AlMoverRatonOrbita)
 
 #columna con valores temperatura Media:
 frameDer_temp = ctk.CTkFrame(MarcoGraficaDHT)
@@ -843,14 +889,14 @@ entryBusqueda.bind("<KeyRelease>",lambda e: ActualizarVisorEventos())
 
 MarcoVisorEventos = ctk.CTkFrame(TabsMain.tab("Registro de Eventos"))
 MarcoVisorEventos.grid(row=0,column=1,padx=10,pady=10,sticky="nsew")
-MarcoVisorEventos.rowconfigure(0,weight=1)
+MarcoVisorEventos.rowconfigure(0,weight=0)
 MarcoVisorEventos.rowconfigure(1,weight=1)
 MarcoVisorEventos.columnconfigure(0,weight=1)
 
 ctk.CTkLabel(MarcoVisorEventos,text="Historial de Eventos del sistema",font=("Roboto",16,"bold")).grid(row=0,column=0,padx=15,pady=(0,15),sticky="nsew")
 
 visorTexto = ctk.CTkTextbox(MarcoVisorEventos,font=("Courier",12),state="disabled")
-visorTexto.grid(row=1,column=0,padx=15,pady=15,sticky="w")
+visorTexto.grid(row=1,column=0,padx=15,pady=(5,15),sticky="nsew")
 
 def ActualizarVisorEventos():
     tipo_sel = cambioFiltroTipo.get()
