@@ -38,6 +38,7 @@ e = 0.0 # Eccentricidad
 INC = np.radians(97)
 RA = np.radians(30)
 ARG = np.radians(10)
+W_TIERRA = 7.2921159e-5      # rotación de la Tierra (rad/s)
 # Customización
 # Diccionario de colores customizables
 ColoresConfigurables = {
@@ -196,6 +197,97 @@ def ActuLineasOrbita(forzar=False):
         Marcador.set_zorder(3 if np.dot(PosSat, d) >= 0 else 0)
 
 ActuLineasOrbita(forzar=True)
+#Para el mapa que muestra el satelite sobre la tierra
+ROTAR_TIERRA = True
+ESTACION_LAT, ESTACION_LON = 41.275518, 1.987218 #coordenadas de la estacion de tierra, en la EETAC
+
+puntosMapa = 2000           
+puntosRecientes = 60        
+trazaMapa = []#(lon, lat)
+tiempoSim = 0.0
+posAnterior = None
+estadoMapa = None           
+GrafMapaDirty = False
+
+def APuntoMapa(pos, t):
+    r = np.linalg.norm(pos, axis=-1)
+    lat = np.degrees(np.arcsin(np.clip(pos[...,2] / r, -1, 1)))
+    giro = W_TIERRA * t if ROTAR_TIERRA else 0.0
+    lon = np.degrees(np.arctan2(pos[...,1], pos[...,0]) - giro)
+    return (lon + 180) % 360 - 180, lat
+    
+def CortarBordes(lon, lat):
+    lon = np.asarray(lon, dtype=float)
+    lat = np.asarray(lat, dtype=float)
+    saltos = np.where(np.abs(np.diff(lon)) > 180)[0] + 1
+    return np.insert(lon, saltos, np.nan), np.insert(lat, saltos, np.nan)
+
+def RegistrarTraza(x, y, z):
+    global tiempoSim, posAnterior, estadoMapa, GrafMapaDirty
+    pos = np.array([x, y, z])
+    r = np.linalg.norm(pos)
+    if r == 0:
+        return
+    previa = posAnterior
+    # El tiempo simulado se deduce del ángulo recorrido en la órbita
+    if previa is not None:
+        coseno = np.dot(pos, previa) / (r * np.linalg.norm(previa))
+        tiempoSim += np.arccos(np.clip(coseno, -1, 1)) / np.sqrt(mu / r**3)
+    posAnterior = pos
+    lon, lat = APuntoMapa(pos, tiempoSim)
+    trazaMapa.append((float(lon), float(lat)))
+    if len(trazaMapa) > puntosMapa:
+        trazaMapa.pop(0)
+    estadoMapa = (pos, previa, tiempoSim)
+    GrafMapaDirty = True
+
+GrafMapa = Figure(figsize=(10,5), dpi=100, layout="constrained")
+ax_mapa = GrafMapa.add_subplot(111)
+GrafMapa.patch.set_facecolor("#242526")
+ax_mapa.set_facecolor("#0B2239")
+if os.path.exists(RUTA_TIERRA):
+    ax_mapa.imshow(Image.open(RUTA_TIERRA).convert("RGB"), extent=[-180,180,-90,90])
+ax_mapa.set_xlim(-180,180)
+ax_mapa.set_ylim(-90,90)
+ax_mapa.set_xticks(range(-180,181,60), [f"{abs(g)}°{'O' if g<0 else 'E' if g>0 else ''}" for g in range(-180,181,60)])
+ax_mapa.set_yticks(range(-90,91,30), [f"{abs(g)}°{'S' if g<0 else 'N' if g>0 else ''}" for g in range(-90,91,30)])
+ax_mapa.tick_params(colors="white", labelsize=8, length=0)
+ax_mapa.grid(color="white", alpha=0.15, linewidth=0.5)
+
+LineaAntigua, = ax_mapa.plot([], [], color="#56EC49", linewidth=1, alpha=0.45, label="Recorrido")
+LineaReciente, = ax_mapa.plot([], [], color="#56EC49", linewidth=2.2, label="Últimos puntos")
+LineaFutura, = ax_mapa.plot([], [], "--", color="white", linewidth=1.2, alpha=0.8, label="Próxima órbita")
+MarcadorMapa, = ax_mapa.plot([], [], "o", color="#E67E22", markeredgecolor="white", markersize=9, label="Satélite")
+ax_mapa.plot(ESTACION_LON, ESTACION_LAT, "^", color="#EB3D3D", markeredgecolor="white", markersize=9, linestyle="none", label="Estación")
+ax_mapa.legend(loc="lower left", fontsize=8, ncols=3, facecolor="#242526", edgecolor="none", labelcolor="white")
+ax_mapa.set_title("Esperando datos de órbita...", color="white", fontsize=11)
+
+def ActuMapa():
+    if estadoMapa is None:
+        return
+    pos, previa, t = estadoMapa
+    puntos = np.array(list(trazaMapa))
+    corte = max(len(puntos) - puntosRecientes, 0)
+    LineaAntigua.set_data(*CortarBordes(puntos[:corte+1,0], puntos[:corte+1,1]))
+    LineaReciente.set_data(*CortarBordes(puntos[corte:,0], puntos[corte:,1]))
+
+    lon, lat = puntos[-1]
+    MarcadorMapa.set_data([lon], [lat])
+    r = np.linalg.norm(pos)
+    u = pos / r
+
+    # Predicción de la siguiente órbita (hacen falta dos posiciones)
+    if previa is not None:
+        h = np.cross(previa, pos)
+        if np.linalg.norm(h) > 0:
+            w = np.cross(h / np.linalg.norm(h), u)
+            n = np.sqrt(mu / r**3)
+            dt = np.linspace(0, 2*np.pi/n, 360)
+            futuro = r * (np.cos(n*dt)[:,None]*u + np.sin(n*dt)[:,None]*w)
+            LineaFutura.set_data(*CortarBordes(*APuntoMapa(futuro, t + dt)))
+
+    ax_mapa.set_title(f"Lat {lat:.2f}°   Lon {lon:.2f}°   Alt {r - RT:.0f} km", color="white", fontsize=11)
+    GraficaMapa.draw()
 
 #Funciones SatComm
 def HeartbeatIndicator():
@@ -256,6 +348,7 @@ def datosOrb(Datos):
         x,y,z = Datos.split(";")
         x = float(x); y = float(y); z = float(z)
         datosOrbita.append((x,y,z))
+        RegistrarTraza(x, y, z)
         if len(datosOrbita) > puntosOrb:
             datosOrbita.pop(0)
         orbitaNew=True
@@ -394,7 +487,7 @@ def ActuOrbita():
 
 # Funcion que actualiza la GUI
 def RefreshGUI():
-    global GrafDHTDirty, GrafRADARDirty, GrafOrbitalDirty
+    global GrafDHTDirty, GrafRADARDirty, GrafOrbitalDirty, GrafMapaDirty
     if GrafDHTDirty:
         try:
             ActuGraf() # Funcion que actualiza la grafica
@@ -413,6 +506,12 @@ def RefreshGUI():
             GrafOrbitalDirty = False
         except:
             print("Error orbita")
+    if GrafMapaDirty and TabsMain.get() == "Mapa de la orbita":
+        GrafMapaDirty = False
+        try:
+            ActuMapa()
+        except:
+            print(f"Error al crear mapa")
     # Configuracion cuadrados de las alarmas
     # El cuadrado se ha guardado como un objeto, para cambiar su informacion hay que usar la funcion de ".configure", en este caso cambia el color.
     # Los primeros if buscan si el sensor/heartbeat que queremos cambiar esta en el diccionario donde hemos guardado las referencias a los cuadrados.
@@ -616,10 +715,10 @@ def LimpiarFicheroEventos():
                 f"[{datetime.now()}] | [SISTEMA] | Registro limpiado por el usuario\n"
             )
         ActualizarVisorEventos()
-        lblEstadoObservacion.configure(text="Fichero limpiado con exito",textcolor="#3498D8")
+        lblEstadoObservacion.configure(text="Fichero limpiado con exito",text_color="#3498D8")
         messagebox.showinfo("Exito","El fichero se ha limpiado")
     except Exception as e:
-        lblEstadoObservacion.configure(text="Error al limpiar el fichero.",textcolor="#E74C3C")
+        lblEstadoObservacion.configure(text="Error al limpiar el fichero.",text_color="#E74C3C")
         messagebox.showerror("Error",f"No se pudo limpiar el fichero: {e}")
 
 def CargarEventos(filtro_tipo="Todos",filtro_texto=""):
@@ -686,6 +785,7 @@ TabsMain.grid(row=2,column=0,padx=5,pady=5,sticky="nsew")
 TabsMain.add("Grafica DHT")
 TabsMain.add("Grafica HC-SR04")
 TabsMain.add("Grafica Orbital")
+TabsMain.add("Mapa de la orbita")
 TabsMain.add("Registro de Eventos")
 TabsMain.set("Grafica DHT")
 
@@ -738,6 +838,15 @@ GraficaRadar.get_tk_widget().grid(row=0,column=0,padx=5,pady=(0,5),sticky="nsew"
 GraficaOrbital = FigureCanvasTkAgg(GrafOrbital,master=MarcoGraficaOrbital)
 GraficaOrbital.get_tk_widget().grid(row=0,column=0,padx=5,pady=(0,5),sticky="nsew")
 #actualiza punto de vista orbita
+
+tabMapa = TabsMain.tab("Mapa de la orbita")
+tabMapa.columnconfigure((0,1), weight=1)
+tabMapa.rowconfigure(0, weight=1)
+GraficaMapa = FigureCanvasTkAgg(GrafMapa, master=tabMapa)
+GraficaMapa.get_tk_widget().grid(row=0, column=0, columnspan=2, padx=5, pady=5, sticky="nsew")
+ctk.CTkButton(tabMapa, text="▶️", command=lambda: OrbitaStart(), font=("Roboto",30)).grid(row=1, column=0, padx=5, pady=5, sticky="ew")
+ctk.CTkButton(tabMapa, text="⏸️", command=lambda: OrbitaStop(), font=("Roboto",30)).grid(row=1, column=1, padx=5, pady=5, sticky="ew")
+
 def AlMoverRatonOrbita(event):
     ActuLineasOrbita()
 GraficaOrbital.mpl_connect("motion_notify_event", AlMoverRatonOrbita)
@@ -867,7 +976,7 @@ def GuardarObservacionUsuario():
     exito = RegistrarEvento("Observación",texto)
     if exito:
         messagebox.showinfo("Éxito","Mensaje registrado correctamente")
-        lblEstadoObservacion.configure("Mensaje registrado correctamente",text_color="#2ECC71")
+        lblEstadoObservacion.configure(text = "Mensaje registrado correctamente",text_color="#2ECC71")
         entryObservacion.delete(0,"end")
     else:
         messagebox.showerror("Error","No se pudo registrar el mensaje")
