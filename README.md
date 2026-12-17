@@ -48,7 +48,7 @@ Implementación de
 ### 4.3 La GUI
 
 
-Disclaimer IA:
+## <ins>Disclaimer IA:</ins>
 
-Ha habido uso de la IA para debugging y para consultar posibles optimizaciones en el codigo. 
+Ha habido uso de la IA para **debugging** y para consultar posibles **optimizaciones** en el codigo. 
 Se han usado modelos de pesos abiertos (Gemma 4 26B A4B QAT Q4_K_XL y Qwen 3.6 35B A3B Q4_K_XL) corriendo con inferencia local.
