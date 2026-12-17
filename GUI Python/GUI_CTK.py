@@ -86,6 +86,15 @@ limiteTempMedia = 30.0
 alarmaLimiteMediaTemp = False
 contadorMediasAltas = 0
 
+#para descargar archivo en excel, se necesita: pip install openpyxl
+#en caso de que no lo tengamos, para que pueda funcionar el resto de cosas:
+try:
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill, Alignment
+    OPENPYXL_DISPONIBLE = True
+except ImportError:
+    OPENPYXL_DISPONIBLE = False
+
 #Gestión del puerto serie
 def AbrirSerial():
     global ser, serOpen
@@ -790,6 +799,69 @@ def LimpiarFicheroEventos():
         lblEstadoObservacion.configure(text="Error al limpiar el fichero.",text_color="#E74C3C")
         messagebox.showerror("Error",f"No se pudo limpiar el fichero: {e}")
 
+def ExportarExcel():
+    try:
+        wb = openpyxl.Workbook()
+        header_fill = PatternFill(start_color="1F4E78", end_color="1F4E78", fill_type="solid")
+        header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+
+        def estilo_cabecera(ws, headers, widths):
+            ws.append(headers)
+            for col_idx in range(1, len(headers) + 1):
+                c = ws.cell(row=1, column=col_idx)
+                c.fill = header_fill
+                c.font = header_font
+                c.alignment = Alignment(horizontal="center", vertical="center")
+            for col_idx, w in enumerate(widths, start=1):
+                ws.column_dimensions[openpyxl.utils.get_column_letter(col_idx)].width = w
+            ws.freeze_panes = "A2"
+
+        # 1. Hoja de Registro de Eventos (leyendo registro_eventos.txt)
+        ws_ev = wb.active
+        ws_ev.title = "Registro de Eventos"
+        estilo_cabecera(ws_ev, ["Fecha y Hora", "Tipo", "Descripción"], [22, 16, 55])
+
+        eventos = CargarEventos(filtro_tipo="Todos", filtro_texto="")
+        for linea in eventos:
+            partes = [p.strip() for p in linea.split("|", 2)]
+            if len(partes) == 3:
+                fecha = partes[0].strip("[]")
+                tipo = partes[1].strip("[]")
+                desc = partes[2]
+                ws_ev.append([fecha, tipo, desc])
+            else:
+                ws_ev.append(["", "", linea])
+        ws_ev.auto_filter.ref = f"A1:C{max(ws_ev.max_row, 1)}"
+
+        # 2. Hoja de Telemetría DHT
+        ws_dht = wb.create_sheet(title="Telemetria DHT")
+        estilo_cabecera(ws_dht, ["Muestra", "Temperatura (°C)", "Humedad (%)", "Media (ultimos 10 datos)"], [12, 18, 15, 18])
+        max_len = max(len(datosTemp), len(datosHum), len(datosMediaTemp))
+        for i in range(max_len):
+            t = datosTemp[i] if i < len(datosTemp) else ""
+            h = datosHum[i] if i < len(datosHum) else ""
+            m = datosMediaTemp[i] if i < len(datosMediaTemp) else ""
+            ws_dht.append([i + 1, t, h, m])
+
+        # 3. Hoja de Radar HC-SR04
+        ws_rad = wb.create_sheet(title="Radar HC-SR04")
+        estilo_cabecera(ws_rad, ["Muestra", "Ángulo (°)", "Distancia (cm)"], [12, 14, 16])
+        for i, (ang, dist) in enumerate(datosRadar, start=1):
+            ws_rad.append([i, ang, dist])
+
+        # 4. Hoja de Órbita
+        ws_orb = wb.create_sheet(title="Orbita")
+        estilo_cabecera(ws_orb, ["Muestra", "X (km)", "Y (km)", "Z (km)"], [12, 14, 14, 14])
+        for i, (x, y, z) in enumerate(datosOrbita, start=1):
+            ws_orb.append([i, x, y, z])
+
+        nombre_archivo = f"sat_{datetime.now().strftime('%d-%m_%H-%M')}.xlsx"
+        wb.save(nombre_archivo)
+        RegistrarEvento("Sistema", f"Datos y eventos exportados a {nombre_archivo}")
+        messagebox.showinfo("Éxito", f"Archivo Excel guardado como:\n{nombre_archivo}")
+    except:
+        messagebox.showerror("Error", f"No se pudo exportar a Excel")
+
 def CargarEventos(filtro_tipo="Todos",filtro_texto=""):
     if not os.path.exists(fichero_eventos):
         return []
@@ -914,8 +986,8 @@ tabMapa.columnconfigure((0,1), weight=1)
 tabMapa.rowconfigure(0, weight=1)
 GraficaMapa = FigureCanvasTkAgg(GrafMapa, master=tabMapa)
 GraficaMapa.get_tk_widget().grid(row=0, column=0, columnspan=2, padx=5, pady=5, sticky="nsew")
-ctk.CTkButton(tabMapa, text="▶️", command=lambda: OrbitaStart(), font=("Roboto",30)).grid(row=1, column=0, padx=5, pady=5, sticky="ew")
-ctk.CTkButton(tabMapa, text="⏸️", command=lambda: OrbitaStop(), font=("Roboto",30)).grid(row=1, column=1, padx=5, pady=5, sticky="ew")
+ctk.CTkButton(tabMapa, text="▶️", command=lambda: OrbitaStart(), font=("Roboto",30), fg_color="#64BF64", text_color="black").grid(row=1, column=0, padx=5, pady=5, sticky="ew")
+ctk.CTkButton(tabMapa, text="⏸️", command=lambda: OrbitaStop(), font=("Roboto",30), fg_color="#64BF64", text_color="black").grid(row=1, column=1, padx=5, pady=5, sticky="ew")
 
 def AlMoverRatonOrbita(event):
     ActuLineasOrbita()
@@ -1055,9 +1127,8 @@ def GuardarObservacionUsuario():
         lblEstadoObservacion.configure(text="Error al registrar mensaje",text_color="#E74C3C")
 
 ctk.CTkButton(MarcoControlEventos,text="Registrar observación",command=GuardarObservacionUsuario,font=("Roboto",14),fg_color="#2ECC71",hover_color="#27AE60").pack(fill="x",padx=15,pady=5)
-
 ctk.CTkButton(MarcoControlEventos,text="Limpiar / Nuevo registro",command=LimpiarFicheroEventos,font=("Roboto",14),fg_color="#C0392B",hover_color="#962D22").pack(fill="x",padx=15,pady=(0,10))
-
+ctk.CTkButton(MarcoControlEventos, text="Exportar a Excel (.xlsx)",command=ExportarExcel,font=("Roboto", 14),fg_color="#1F4E78",hover_color="#163A5C").pack(fill="x", padx=15, pady=(0, 10))
 ctk.CTkLabel(MarcoControlEventos,text="Filtrar eventos",font=("Roboto",16,"bold")).pack(pady=(15,5),padx=15,anchor="w")
 
 cambioFiltroTipo = ctk.CTkOptionMenu(MarcoControlEventos,values=["Todos","Comandos","Alarmas","Sistema","Observación"],command = lambda e:ActualizarVisorEventos())
