@@ -4,7 +4,8 @@ Biel Navarro, Laia Almira, Nicolás Sobrino
 Sistema de satelite capaz de leer datos de sensores de temperatura, humedad y ultrasonidos (radar) y enviarlos a una estacion de tierra para representarlos en una GUI con python y con la misma GUI enviar comandos de vuelta al arduino satelite.
 ## Version 1
 Creación e inicio del proyecto.
-En esta fase del proyecto conectamos dos placas de Arduino por cable en los puertos TX y RX para que el Arduino que cumple la función de satélite sea capaz de enviar datos a otro Arduino el cual funcionará como una estación de tierra y podrá, a través de una interfaz gráfica sencilla, mostrar los datos recibidos de temperatura y humedad. (Insertar imagen)
+En esta fase del proyecto conectamos dos placas de Arduino por cable en los puertos TX y RX para que el Arduino que cumple la función de satélite sea capaz de enviar datos a otro Arduino el cual funcionará como una estación de tierra y podrá, a través de una interfaz gráfica sencilla, mostrar los datos recibidos de temperatura y humedad. <img width="400" height="400" alt="Imagen" src="version1-proyecto-cc.png" />
+
 
 [Video de la versión 1](https://youtu.be/V-ZoL8rIrK8)
 
