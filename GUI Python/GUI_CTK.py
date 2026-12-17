@@ -12,6 +12,12 @@ from tkinter import messagebox
 from PIL import Image
 
 fichero_eventos = "registro_eventos.txt"
+lockEventos = threading.Lock()
+eventosDirty = False
+ultimosAvisos = {}
+heartbeatPerdido = False
+TIMEOUT_HB = 5.0
+limiteRegistrado = 30.0
 
 # Variables globales
 puntosMax = 150
@@ -83,30 +89,39 @@ contadorMediasAltas = 0
 #Gestión del puerto serie
 def AbrirSerial():
     global ser, serOpen
+    if serOpen:
+        return
     try:
         ser = serial.Serial(port,baudrate=115200,timeout=1)
         serOpen = True
         messagebox.showinfo("Puerto serie",f"Puerto {port} abierto")
+        RegistrarEvento("Sistema", f"Puerto {port} abierto")
+
     except:
         print("No se ha podido abrir el puerto serie")
         serOpen = False
+        RegistrarEvento("Sistema", f"Error al abrir {port}")
 
 def CerrarSerial():
-    global ser, serOpen
+    global ser, serOpen, ultimoHB, heartbeatPerdido
     if serOpen:
-        ser.close()
         serOpen = False
+        ser.close()
+        ultimoHB = 0
+        heartbeatPerdido = False
+        RegistrarEvento("Sistema", f"Puerto {port} cerrado")
         messagebox.showinfo("Puerto serie",f"Puerto {port} cerrado")
 
 def CambiarPuertoSerie():
-    global ser
+    global port
     Dialogo = ctk.CTkInputDialog(text="Introduzca el puerto serie",title="Cambio puerto serie")
-    try:
-        port = Dialogo.get_input()
-        ser.close()
-        ser = serial.Serial(port,baudrate=115200,timeout=1)
-    except:
-        print("Puerto incorrecto")
+    nuevo = Dialogo.get_input()
+    if not nuevo:
+        return
+    CerrarSerial()
+    port = nuevo
+    AbrirSerial()
+   
 
 #Grafica TH
 GrafDHT = Figure(figsize=(5,4),dpi=100)
@@ -297,6 +312,8 @@ def HeartbeatIndicator():
 def SensorDHT(Datos):
     global datosTemp,datosHum,ErrorSensorDHT, GrafDHTDirty
     if Datos == "E":
+        if not ErrorSensorDHT:
+            RegistrarEvento("Alarmas", "Error en el sensor DHT")
         ErrorSensorDHT=True
     elif ";" in Datos:
         TempHum = Datos.split(";")
@@ -305,6 +322,8 @@ def SensorDHT(Datos):
         print(f"Temp: {Temp} | Hum: {Hum}") #muestra en terminal los datos
         datosTemp.append(Temp) #añade la temperatura a la lista de datos
         datosHum.append(Hum) #añade la humedad a la lista de datos
+        if ErrorSensorDHT:
+            RegistrarEvento("Alarmas", "Sensor DHT recuperado")
         ErrorSensorDHT = False
         GrafDHTDirty = True
     # Para tener la lista con los puntos especificados en puntosMAX
@@ -358,7 +377,10 @@ def datosOrb(Datos):
 def calcularChecksum(frase):
     return sum(ord(c) for c in frase)%256
 def LeerDatos ():
-    while serOpen:
+    while True:
+        if not serOpen:
+            time.sleep(0.1)
+            continue
         try: #controlamos que se reciban bien los datos
             linea = ser.readline().decode('utf-8').strip() #leemos lo recibido
             if ":" in linea: #obtenemos los datos recibidos #comprobamos el formato
@@ -390,7 +412,9 @@ def LeerDatos ():
                 elif (id == 8):
                     datosOrb(Datos)
         except Exception as e:
-            print(f"Error: {e}")
+            if serOpen: # SI SE ACABA DE CERRAR EL PUERTO, NO ES UN ERROR
+                print(f"Error: {e}")
+                RegistrarLimitado("lectura", "Sistema", f"Error de lectura: {e}")
             time.sleep(0.1) #pausa
 
 def AlarmaMediaTemp(media_actual): #alarma por si la media supera el limite
@@ -398,8 +422,12 @@ def AlarmaMediaTemp(media_actual): #alarma por si la media supera el limite
     if media_actual > limiteTempMedia:
         contadorMediasAltas += 1
         if contadorMediasAltas >= 3:
+            if not alarmaLimiteMediaTemp:
+                RegistrarEvento("Alarmas", f"Temperatura media alta: {media_actual:.2f} °C (límite {limiteTempMedia} °C)")
             alarmaLimiteMediaTemp = True
     else:
+        if alarmaLimiteMediaTemp:
+            RegistrarEvento("Alarmas", f"Temperatura media normalizada: {media_actual:.2f} °C")
         contadorMediasAltas = 0
         alarmaLimiteMediaTemp = False
 def CalculoDatosTemp(): #calcula la media de los 10 ultimos datos de temperatura recibidos
@@ -487,7 +515,11 @@ def ActuOrbita():
 
 # Funcion que actualiza la GUI
 def RefreshGUI():
-    global GrafDHTDirty, GrafRADARDirty, GrafOrbitalDirty, GrafMapaDirty
+    global GrafDHTDirty, GrafRADARDirty, GrafOrbitalDirty, GrafMapaDirty, eventosDirty
+    ComprobarHeartbeat()
+    if eventosDirty:
+        eventosDirty = False
+        ActualizarVisorEventos()
     if GrafDHTDirty:
         try:
             ActuGraf() # Funcion que actualiza la grafica
@@ -595,6 +627,7 @@ def DHTStart():
         messagebox.showerror("Error","Puerto serie no abierto")
         return
     ser.write("2:1\n".encode('utf-8')) #enviamos el mensaje de iniciar
+    RegistrarEvento("Comandos", "Iniciar envío del sensor DHT")
     DHTStatus = True
 
 def DHTStop():
@@ -604,6 +637,7 @@ def DHTStop():
         messagebox.showerror("Error","Puerto serie no abierto")
         return
     ser.write("2:0\n".encode('utf-8')) #enviamos el mensaje de iniciar
+    RegistrarEvento("Comandos", "Parar envío del sensor DHT")
     DHTStatus = False
 
 def DHTConfig():
@@ -616,6 +650,7 @@ def DHTConfig():
         IntervaloNuevo = int(DialogoIntervaloDHT.get_input())
         if IntervaloNuevo > 2000 and IntervaloNuevo < 10000:
             ser.write(f"7:{IntervaloNuevo}\n".encode('utf-8'))
+            RegistrarEvento("Comandos", f"Intervalo de envío cambiado a {IntervaloNuevo} ms")
     except:
         print("Intervalo invalido")
 
@@ -626,6 +661,7 @@ def HCSR04Start():
         messagebox.showerror("Error","Puerto serie no abierto")
         return
     ser.write("6:1\n".encode('utf-8')) #enviamos el mensaje de iniciar
+    RegistrarEvento("Comandos", "Iniciar sensor de distancia (radar)")
     HCSR04Status = True
 
 def HCSR04Stop():
@@ -635,6 +671,7 @@ def HCSR04Stop():
         messagebox.showerror("Error","Puerto serie no abierto")
         return
     ser.write("6:0\n".encode('utf-8')) #enviamos el mensaje de iniciar
+    RegistrarEvento("Comandos", "Parar sensor de distancia (radar)")
     HCSR04Status = False
 
 def OrbitaStart():
@@ -643,6 +680,7 @@ def OrbitaStart():
         messagebox.showerror("Error","Puerto serie no abierto")
         return
     ser.write("8:1\n".encode('utf-8')) #enviamos el mensaje de iniciar
+    RegistrarEvento("Comandos", "Iniciar envío de la órbita")
 
 def OrbitaStop():
     if not serOpen:
@@ -650,6 +688,7 @@ def OrbitaStop():
         messagebox.showerror("Error","Puerto serie no abierto")
         return
     ser.write("8:0\n".encode('utf-8')) #enviamos el mensaje de iniciar
+    RegistrarEvento("Comandos", "Parar envío de la órbita")
 
 # Funcion para crear indicadores de sensores y el heartbeat de manera modular asi no hay que escribirlo muchas veces
 def AgregarIndicador(nombre_texto):
@@ -673,6 +712,7 @@ def AgregarIndicador(nombre_texto):
 def SeleccionarPython():
     global calcular
     calcular = "python"
+    RegistrarEvento("Comandos", "Cálculo de la media en Python")
     datosMediaTemp.clear()
     if serOpen:
         ser.write("4:0\n".encode('utf-8'))
@@ -680,6 +720,7 @@ def SeleccionarPython():
 def SeleccionarSatelite():
     global calcular
     calcular = "satelite"
+    RegistrarEvento("Comandos", "Cálculo de la media en el satélite")
     datosMediaTemp.clear()
     if serOpen:
         ser.write("4:1\n".encode('utf-8'))
@@ -694,19 +735,47 @@ def actualizarLimite(event=None):
         pass
 
 def RegistrarEvento(tipo,descripcion):
-    hora = datetime.now()
+    global eventosDirty
+    hora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     linea = f"[{hora}] | [{tipo.upper()}] | {descripcion}\n"
     try:
-        with open(fichero_eventos,"a",encoding="utf-8") as f:
-            f.write(linea)
-        try:
-            ActualizarVisorEventos()
-        except:
-            pass
+        with lockEventos:
+            with open(fichero_eventos,"a",encoding="utf-8") as f:
+                f.write(linea)
+        eventosDirty = True # EL VISOR LO ACTUALIZA REFRESHGUI (HILO PRINCIPAL)
         return True
     except Exception as e:
         print(f"Error al guardar evento:{e}")
         return False
+
+def RegistrarCambioLimite(event=None):
+    global limiteRegistrado
+    if limiteTempMedia != limiteRegistrado:
+        limiteRegistrado = limiteTempMedia
+        RegistrarEvento("Comandos", f"Límite de temperatura media cambiado a {limiteTempMedia} °C")
+
+def RegistrarLimitado(clave, tipo, descripcion, intervalo=10.0):
+    ultima, omitidos = ultimosAvisos.get(clave, (0, 0))
+    ahora = time.time()
+    if ahora - ultima < intervalo:
+        ultimosAvisos[clave] = (ultima, omitidos + 1)
+        return
+    if omitidos:
+        descripcion += f" ({omitidos} repeticiones sin apuntar)"
+    ultimosAvisos[clave] = (ahora, 0)
+    RegistrarEvento(tipo, descripcion)
+
+def ComprobarHeartbeat():
+    global heartbeatPerdido
+    if ultimoHB == 0:
+        return
+    sinSenal = (time.time() - ultimoHB) > TIMEOUT_HB
+    if sinSenal and not heartbeatPerdido:
+        heartbeatPerdido = True
+        RegistrarEvento("Alarmas", f"Heartbeat perdido (más de {TIMEOUT_HB:.0f} s sin señal)")
+    elif not sinSenal and heartbeatPerdido:
+        heartbeatPerdido = False
+        RegistrarEvento("Alarmas", "Heartbeat recuperado")
 
 def LimpiarFicheroEventos():
     try:
@@ -740,6 +809,7 @@ def CargarEventos(filtro_tipo="Todos",filtro_texto=""):
         print(f"Error al leer eventos: {e}")
     return eventos
 
+RegistrarEvento("Sistema", "Programa iniciado")
 # Try Abrir serial
 AbrirSerial()
 
@@ -878,6 +948,8 @@ entryLimiteTemp.pack(fill="x", padx=20, pady=5)
 
 # Vincular el evento de escritura o presionar Enter para actualizar el valor automáticamente
 entryLimiteTemp.bind("<KeyRelease>", actualizarLimite)
+entryLimiteTemp.bind("<Return>", RegistrarCambioLimite)
+entryLimiteTemp.bind("<FocusOut>", RegistrarCambioLimite)
 
 lblMediaTiempoReal = ctk.CTkLabel(frameDer_temp, text="Temp. Media Actual: Esperando datos...", font=("Roboto", 14))
 lblMediaTiempoReal.pack(pady=5)
@@ -988,7 +1060,7 @@ ctk.CTkButton(MarcoControlEventos,text="Limpiar / Nuevo registro",command=Limpia
 
 ctk.CTkLabel(MarcoControlEventos,text="Filtrar eventos",font=("Roboto",16,"bold")).pack(pady=(15,5),padx=15,anchor="w")
 
-cambioFiltroTipo = ctk.CTkOptionMenu(MarcoControlEventos,values=["Todos","Comandos","Alarmas","Observación"],command = lambda e:ActualizarVisorEventos())
+cambioFiltroTipo = ctk.CTkOptionMenu(MarcoControlEventos,values=["Todos","Comandos","Alarmas","Sistema","Observación"],command = lambda e:ActualizarVisorEventos())
 cambioFiltroTipo.set("Todos")
 cambioFiltroTipo.pack(fill="x",padx=15,pady=5)
 
@@ -1023,6 +1095,7 @@ ActualizarVisorEventos()
 
 def on_closing():
     CerrarSerial()
+    RegistrarEvento("Sistema", "Programa cerrado")
     window.destroy()
 window.protocol("WM_DELETE_WINDOW", on_closing)
 
