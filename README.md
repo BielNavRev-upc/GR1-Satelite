@@ -85,6 +85,13 @@ void loop() {
 
 
 ### 1.2 El Arduino receptor
+El receptor recibirá los datos de temperatura y los enviará a una interfaz gráfica para que el usuario pueda analizar los resultados en una gráfica temperatura&humedad-tiempo. A su vez, desde la interfaz gráfica el usuario puede detener o iniciar la lectura de datos a través de un botón de inicio y parada, señal que la interfaz enviará al receptor, y a su vez el receptor al satélite, deteniendo el funcionamiento del sensor hasta que se vuelva a accionar el botón.
+
+Por lo tanto, en la versión 1 nuestro receptor es capaz de:
+
+-1º Recibir datos de temperatura y humedad y enviarlos al GUI para su analisis posterior.
+
+-2º Enviar un mensaje al satélite para el inicio o la parada de envío de datos, según se le ordene desde la interfaz gráfica.
 
 
 El código del rceptor durante las versión 1 es el siguiente:
