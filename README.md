@@ -120,7 +120,9 @@ void loop() {
 ```
 
 ### 1.3 La GUI
+La GUI, también llamada interfaz gráfica, se encarga de recibir los datos enviados por el receptor y de mostrarlos al usuario en forma de una gráfica en función del tiempo. Al mismo tiempo, esta se encarga de indicar el inicio o parada del proceso de lectura y recepción de datos.
 
+La gráfica es la siguiente
 
 ## Version 2
 Implementación de las alarmas dentro de la GUI, 
