@@ -15,7 +15,7 @@ unsigned long DHTInterval = 2000;
 unsigned long LastDHT = 0;
 bool DHTRead = false;
 float ultimos10Temp[10];
-float limiteTempMedia;
+float limiteTempMedia = 30.0;
 int indiceTemp = 0;
 int totalTemperaturas = 0;
 bool calcularEnSatelite = false;
@@ -79,7 +79,7 @@ void GCMDProcessing(const String &CMD){
   } else if (ID == "2:") {
     if (payload == "1") DHTRead = true;
     else if (payload == "0") DHTRead = false;
-    else if ((payload.toInt() > 1000) && (payload.toInt() < 10000)) DHTInterval = payload.toInt();
+    else if ((payload.toInt() >= 2000) && (payload.toInt() <= 10000)) DHTInterval = payload.toInt();
   } else if (ID == "3:"){
     limiteTempMedia = payload.toFloat();   
   } else if (ID == "4:"){
@@ -89,6 +89,7 @@ void GCMDProcessing(const String &CMD){
   else if (ID == "6:"){
     if (payload == "1") RADAR = true;
     else if (payload == "0") RADAR = false;
+    else if ((payload.toInt() >= 200) && (payload.toInt() <= 5000)) RADInterval = payload.toInt();
   } else if (ID == "8:"){
     if (payload == "1") Orbita = true;
     else if (payload == "0") Orbita = false;
