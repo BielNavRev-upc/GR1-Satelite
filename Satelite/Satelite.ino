@@ -1,65 +1,55 @@
 #include <SoftwareSerial.h>
 #include <DHT.h>
 
+SoftwareSerial LoRa(10,11); // RX 10 TX 11
+
 const unsigned long HANDSHAKE_TIMEOUT_MS = 2000;  // how long to wait for a PING
 const unsigned long TURN_SAFETY_MS = 800;
 const unsigned long RX_GAP_TIMEOUT_MS    = 500;   // gap after last byte -> line ended
-const unsigned long EOT_RETRY_MS = 5000;  
+const unsigned long EOT_RETRY_MS = 5000;
 
-// DHT11 on pin 2
+// DHT Vars
 #define DHTPIN 2
 #define DHTTYPE DHT11
 DHT dht(DHTPIN, DHTTYPE);
 
-// HCSR04 Pin6,5
-#define TrigPin 6
-#define EchoPin 5
-
-bool RadarState = false;
-unsigned long RadarInterval = 1750;   // radar producer cadence
-unsigned long LastRAD = 0;
-int Angulo = 0;                             // 0..180 sweep position
-int Direccion = 1;                          // +1 = up, -1 = down
-
-// Master switch for sensor data (toggled by Ground commands 2:1 / 2:0)
-bool DHTState = false;
-unsigned long DHTInterval = 2000;
+bool DHTState = false; // ID 2
+unsigned long DHTInterval = 2000; // DHT poll freq ID 7
 unsigned long LastDHT = 0;
-
-// ---------------- Temperature average (sliding window of 10 samples) ----------------
-float   ultimos10Temp[10];        // circular buffer with the last 10 temperatures
-uint8_t indiceTemp = 0;           // next write position
-uint8_t totalTemperaturas = 0;    // samples collected so far (saturates at 10)
-float   limiteTempMedia = 0;      // average alarm threshold (set via ID 3)
-uint8_t contadorMediasAltas = 0;  // consecutive averages above the threshold
+// ---------------- Media Temp ----------------
+bool MediaState = false; // ID 4 input
+float   ultimos10Temp[10];        // ID 5 Output
+uint8_t indiceTemp = 0;
+uint8_t totalTemperaturas = 0;
+float   limiteTempMedia = 0;      // ID 3 Input
+uint8_t contadorMediasAltas = 0;
 bool    alarmaMediaActiva = false;
 
-// Master switch for average processing (toggled by Ground commands 4:1 / 4:0)
-bool MediaState = false;
+// HCSR04 ------ Ultrasonido
+#define TrigPin 6
+#define EchoPin 5
+bool RadarState = false;
+unsigned long RadarInterval = 1750;   // radar poll freq
+unsigned long LastRAD = 0;
+int Angulo = 0;
+int Direccion = 1;
 
-SoftwareSerial LoRa(10, 11);
-
-// ---------------- Turn system state (mirror of the Ground side) ----------------
-bool myTurn = false;              // Ground starts with the turn, so we wait
+// ---------------- Turn system ----------------
+bool myTurn = false;
 unsigned long lastRxMs = 0;       // millis() of the last received byte
 unsigned long turnStartMs = 0;
-// EoT-token recovery: armed when we transmit our 0:EoT. If the Ground's EoT
-// does not show up within EOT_RETRY_MS, we resend our own token to restart
-// the turn system (the Ground would otherwise wait forever for it).
+// EoT-token recovery
 bool        awaitingEoT = false;  // true while our EoT is in flight
 unsigned long eotSentMs = 0;      // millis() of our last EoT transmission
 uint8_t     eotResends  = 0;      // resends issued for the current token
 
 // ---------------- Heap-free line reader for incoming data ----------------
-char    rxBuf[48];                // 48 covers orbit + DHT records + NUL
+char    rxBuf[48];               // Buffer de leer datos
 uint8_t rxLen = 0;
-
 // ---------------- Data ring buffer ----------------
-// Text records ("ID:payload;checksum") for now; same layout will later hold
-// raw binary records for the framing step.
-const uint8_t  RING_SIZE = 16;              // power of two -> cheap masking (user reduced from 32 for SRAM)
-const uint8_t  REC_LEN   = 48;              // max record text + NUL (orbit records ~33 chars)
-char     ringBuf[RING_SIZE][REC_LEN];       // 1280 bytes of SRAM
+const uint8_t  RING_SIZE = 16;
+const uint8_t  REC_LEN   = 48;
+char     ringBuf[RING_SIZE][REC_LEN];       // RING_SIZE*REC_LEN bytes -> 16*48=768 Bytes
 uint8_t  ringHead = 0;                      // next write position
 uint8_t  ringTail = 0;                      // next read position
 uint8_t  ringCount = 0;                     // records currently stored
@@ -85,11 +75,14 @@ bool ringPop(char *buf) {
   ringCount--;
   return true;
 }
-
-
-// Forward declaration (defined below)
-uint8_t calculateChecksum(const char *s);
-
+// ---------------- Checksum ----------------
+uint8_t calculateChecksum(const char *s) {
+  uint8_t sum = 0;
+  for (uint8_t i = 0; s[i] != '\0'; i++) {
+    sum += (uint8_t)s[i];
+  }
+  return sum;
+}
 // ---------------- Orbit propagation ----------------
 #define DEG2GRAD (PI / 180.0)
 const float MU = 398600.4418;     // Earth gravitational parameter (km^3/s^2)
@@ -165,19 +158,7 @@ void OrbitSim() {
   ringPush(line);
 }
 
-// ---------------- Checksum ----------------
-// Same algorithm as the old calcularChecksum: sum of all chars, mod 256
-uint8_t calculateChecksum(const char *s) {
-  uint8_t sum = 0;
-  for (uint8_t i = 0; s[i] != '\0'; i++) {
-    sum += (uint8_t)s[i];
-  }
-  return sum;
-}
-
-// ---------------- Real sensor producer ----------------
-unsigned long nextDhtMs = 0;
-
+// ---------------- DHT Functions ----------------
 void DHTread() {
   float h = dht.readHumidity();
   float t = dht.readTemperature();
@@ -221,8 +202,6 @@ void ProcesarMediaSatelite(float t) {
     }
     float mediaActual = suma / 10.0;
 
-    // Build "5:avg;checksum" with the same heap-free record style as the
-    // DHT/orbit records (the original String version would fragment SRAM).
     char  mediaBuf[12];
     dtostrf(mediaActual, 0, 2, mediaBuf);
     char line[REC_LEN];
@@ -246,8 +225,7 @@ void ProcesarMediaSatelite(float t) {
   }
 }
 
-// ---------------- Ultrasonic radar producer ----------------
-// Single ping + distance. Returns false if no echo within the timeout.
+// ---------------- Ultrasonic radar ----------------
 bool EnviarRAD(int angulo) {
   digitalWrite(TrigPin, LOW);
   delayMicroseconds(2);
@@ -256,7 +234,6 @@ bool EnviarRAD(int angulo) {
   digitalWrite(TrigPin, LOW);
 
   long echo = pulseIn(EchoPin, HIGH, 30000UL);   // 30 ms timeout (~5 m).
-                                                 // Default is 1 s, which froze the loop
   if (echo == 0) return false;                   // no echo -> out of range / no object
 
   float dist = echo * 0.034 / 2.0;
@@ -289,8 +266,7 @@ void Radar() {
   EnviarRAD(Angulo);
 }
 
-// Called every loop(): fire producers that are due and enabled.
-void runProducers() {
+void DataCollection() {
   if (DHTState && millis()-LastDHT >= DHTInterval) {
     DHTread();
     LastDHT = millis();
@@ -315,13 +291,11 @@ void giveTurn() {
   Serial.println(F("DEBUG: TX EoT"));
 }
 
-// What to do with a complete line received over the radio
-// (Ground -> SAT commands will arrive here once Ground sends them)
-void handleLine(char *line) {
+void GCMDControl(char *line) {
   if (strcmp(line, "0:EoT") == 0) {
-    myTurn       = true;          // Ground passed the turn to us
+    myTurn       = true;
     turnStartMs  = millis();      // safety timeout clock starts now
-    awaitingEoT  = false;         // Ground answered - recovery no longer needed
+    awaitingEoT  = false;
     eotResends   = 0;
     Serial.println(F("Got EoT - my turn"));
   }
@@ -350,13 +324,11 @@ void handleLine(char *line) {
     MediaState = false;
     Serial.println(F("Temp average DISABLED"));
   } else if (strncmp(line, "3:", 2) == 0) {
-    // Temperature-average alarm threshold (float payload, e.g. "3:30.5")
     limiteTempMedia = atof(line + 2);
     contadorMediasAltas = 0;        // fresh counter for the new threshold
     Serial.print(F("Temp average limit set to "));
     Serial.println(limiteTempMedia);
   } else if (strncmp(line, "7:", 2) == 0) {
-    // DHT cadence in ms, clamped to 2000..10000 ms
     long ms = atol(line + 2);
     if (ms < 2000L) ms = 2000L;
     if (ms > 10000L) ms = 10000L;
@@ -386,7 +358,7 @@ void pollRadio() {
     if (c == '\n' || c == '\r') {
       if (rxLen > 0) {
         rxBuf[rxLen] = '\0';
-        handleLine(rxBuf);
+        GCMDControl(rxBuf);
         rxLen = 0;
       }
     } else if (rxLen < sizeof(rxBuf) - 1) {
@@ -475,7 +447,7 @@ void setup() {
   }
 }
 void loop() {
-  runProducers();                 // ALWAYS queue - turn or no turn
+  DataCollection();                 // ALWAYS queue - turn or no turn
 
   // Drop a partially-received line if the link has been silent for a while
   if (rxLen > 0 && millis() - lastRxMs > RX_GAP_TIMEOUT_MS) {
@@ -503,7 +475,7 @@ void loop() {
 
     giveTurn();                   // ring empty (or timeout) -> hand over NOW
   } else {
-    pollRadio(); 
+    pollRadio();
 
     if (awaitingEoT && millis() - eotSentMs >= EOT_RETRY_MS) {
       eotResends++;

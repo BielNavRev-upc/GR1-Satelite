@@ -11,50 +11,18 @@ bool myTurn = true;
 unsigned long turnStartMs = 0;
 bool sentThisTurn = false;   // true once this turn's commands have been sent
 
-// EoT-token recovery: armed when we transmit our 0:EoT. If the satellite's
-// EoT does not show up within EOT_RETRY_MS, we resend our own token to
-// restart the turn system (the SAT would otherwise wait forever for it).
+// EoT-token recovery
 const unsigned long EOT_RETRY_MS = 5000;
 bool        awaitingEoT = false;  // true while our EoT is in flight
 unsigned long eotSentMs = 0;      // millis() of our last EoT transmission
 uint8_t     eotResends  = 0;      // resends issued for the current token
 
 
-// GuiCMD
+// Gui CMD Buffer
 const uint8_t MAX_CMD = 10;
 uint8_t ids[MAX_CMD];
 uint16_t payloads[MAX_CMD];
 uint8_t count = 0;
-
-void setup() {
-  Serial.begin(115200);        // debug output
-  LoRa.begin(19200);           // match your LoRa's baud rate
-  delay(100);
-
-  // Serial.println(F("Sending PING..."));
-  LoRa.println("PING");
-  LoRa.flush();
-
-  // wait for PONG
-  unsigned long start = millis();
-  String resp;
-  while (millis() - start < HANDSHAKE_TIMEOUT) {
-    while (LoRa.available()>0) {
-      char c = LoRa.read();
-      if (c == '\n') break;      // ignore newline, keep reading
-      resp += c;
-    }
-    if (resp == "PONG") {
-      // Serial.println(F("Link OK"));
-      linkOk = true;
-      turnStartMs = millis();    // our turn starts now
-      return;                    // handshake done, continue in loop()
-    }
-    delay(5);
-  }
-  Serial.println(F("Handshake FAILED (no PONG)"));
-  turnStartMs = millis();
-}
 
 void giveTurn() {
   myTurn       = false;
@@ -149,6 +117,7 @@ void readGuiCMD() {
           ids[count]      = id;
           payloads[count] = payload;
           count++;
+          // Debugging
           // Serial.print(F("Stored slot "));
           // Serial.print(count - 1);
           // Serial.print(F("; "));
@@ -162,6 +131,36 @@ void readGuiCMD() {
       id = 0; payload = 0; gotPayload = false;   // reset for next line
     }
   }
+}
+
+void setup() {
+  Serial.begin(115200);        // debug output
+  LoRa.begin(19200);           // match your LoRa's baud rate
+  delay(100);
+
+  // Serial.println(F("Sending PING..."));
+  LoRa.println("PING");
+  LoRa.flush();
+
+  // wait for PONG
+  unsigned long start = millis();
+  String resp;
+  while (millis() - start < HANDSHAKE_TIMEOUT) {
+    while (LoRa.available()>0) {
+      char c = LoRa.read();
+      if (c == '\n') break;      // ignore newline, keep reading
+      resp += c;
+    }
+    if (resp == "PONG") {
+      // Serial.println(F("Link OK"));
+      linkOk = true;
+      turnStartMs = millis();    // our turn starts now
+      return;                    // handshake done, continue in loop()
+    }
+    delay(5);
+  }
+  Serial.println(F("Handshake FAILED (no PONG)"));
+  turnStartMs = millis();
 }
 
 void loop() {
