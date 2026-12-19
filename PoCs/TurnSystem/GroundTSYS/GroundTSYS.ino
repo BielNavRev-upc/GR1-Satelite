@@ -4,7 +4,7 @@ SoftwareSerial LoRa(10,11);
 
 // Handshake
 bool linkOk = false;
-const unsigned long HANDSHAKE_TIMEOUT = 2000;
+const unsigned long HANDSHAKE_TIMEOUT = 3000;
 
 // Turn system
 bool myTurn = true;
@@ -23,14 +23,14 @@ void setup() {
   delay(100);
 
   Serial.println(F("Sending PING..."));
-  LoRa.print("PING");
+  LoRa.println("PING");
   LoRa.flush();
 
   // wait for PONG
   unsigned long start = millis();
   String resp;
   while (millis() - start < HANDSHAKE_TIMEOUT) {
-    while (LoRa.available()) {
+    while (LoRa.available()>0) {
       char c = LoRa.read();
       if (c == '\n') break;      // ignore newline, keep reading
       resp += c;
@@ -72,7 +72,7 @@ char    rxBuf[24];
 uint8_t rxLen = 0;
 
 void pollRadio() {
-  while (LoRa.available()) {
+  while (LoRa.available()>0) {
     char c = LoRa.read();
     if (c == '\n' || c == '\r') {
       if (rxLen > 0) {           // complete line received
@@ -165,7 +165,7 @@ void loop() {
     }
 
     // hold the turn for 800 ms, then hand it over exactly once
-    if (millis() - turnStartMs >= 800) {
+    if (millis() - turnStartMs >= 500) {
       giveTurn();
     }
   } else {

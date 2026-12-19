@@ -171,7 +171,7 @@ if TexturaTierraOK:
 else:
     ax_Orb.plot_surface(XT,YT,ZT,facecolor="#57636E",edgecolor="none",alpha=0.6,zorder=1)
 
-E = np.linspace(0,2*np.pi,500,endpoint="false")
+E = np.linspace(0,2*np.pi,500,endpoint=False)
 r_ano = a * (1 - e * np.cos(E))
 nu = np.arctan2(np.sqrt(1-e**2)*np.sin(E), np.cos(E)-e)
 xo = r_ano * np.cos(nu)
@@ -336,10 +336,10 @@ def SensorDHT(Datos):
         ErrorSensorDHT = False
         GrafDHTDirty = True
     # Para tener la lista con los puntos especificados en puntosMAX
-    if len(datosTemp) > puntosMax:
-        datosTemp.pop(0) #elimina el dato mas antiguo
-        datosHum.pop(0)
-    if calcular == "python":
+        if len(datosTemp) > puntosMax:
+            datosTemp.pop(0) #elimina el dato mas antiguo
+            datosHum.pop(0)
+        if calcular == "python":
             CalculoDatosTemp()
 
 #para recibir la media calculada desde el satelite
@@ -421,7 +421,7 @@ def LeerDatos ():
                 elif (id == 8):
                     datosOrb(Datos)
         except Exception as e:
-            if serOpen: # SI SE ACABA DE CERRAR EL PUERTO, NO ES UN ERROR
+            if serOpen: # si se acaba de cerrar el puerto, no es un error
                 print(f"Error: {e}")
                 RegistrarLimitado("lectura", "Sistema", f"Error de lectura: {e}")
             time.sleep(0.1) #pausa
@@ -446,7 +446,8 @@ def CalculoDatosTemp(): #calcula la media de los 10 ultimos datos de temperatura
             ultimos_10 = datosTemp[-10:]
             media_calc = sum(ultimos_10) / 10
             datosMediaTemp.append(media_calc)
-
+            if len(datosMediaTemp) > puntosMax:
+                datosMediaTemp.pop(0)
             AlarmaMediaTemp(media_calc)
     elif calcular == "satelite":
         pass
@@ -576,7 +577,8 @@ def RefreshGUI():
     Indicadores["Sensor DHT"].configure(fg_color=colorDHT)
     Indicadores["Alarma Media Temp"].configure(fg_color=colorAlarmaMediaTemp)
     IniBotonDHT.configure(fg_color=ColoresConfigurables["colorDHTBoton"])
-    #InicioBotonUSO.configure(fg_color=ColoresConfigurables["colorUSOBoton"])
+    IniBotonHCSR04.configure(fg_color=ColoresConfigurables["colorUSOBoton"])
+    PararBotonHCSR04.configure(fg_color=ColoresConfigurables["colorUSOBoton"])
     window.after(25, RefreshGUI)
 
 # Creación de Botones de cambio de color modulares
@@ -611,9 +613,10 @@ def ColorPopUp():
     ConfiColor.title("Selección de colores")
     ConfiColor.geometry("500x400")
     def ColorReset():
-        global ColoresConfigurables
+        global ColoresConfigurables, GrafDHTDirty, GrafRADARDirty
         ColoresConfigurables = CustomColoresOriginal.copy()
-        RefreshGUI()
+        GrafDHTDirty = True
+        GrafRADARDirty = True
     #Boton del Reset
     BotonReset = ctk.CTkButton(ConfiColor, text="Reset de colores",command=ColorReset,font=("Roboto",18),fg_color="#C0392B",hover_color="#962D22")
     BotonReset.pack(pady=15,padx=20,fill='x')
@@ -627,6 +630,7 @@ def ColorPopUp():
     BotonModular(ConfiColorScroll, "colorLMedia")
     BotonModular(ConfiColorScroll,"colorDHTBoton")
     BotonModular(ConfiColorScroll,"colorUSOBoton")
+    BotonModular(ConfiColorScroll,"colorRadar")
 
 # Funciones botones principales
 def DHTStart():
@@ -650,18 +654,38 @@ def DHTStop():
     DHTStatus = False
 
 def DHTConfig():
-    DialogoIntervaloDHT = ctk.CTkInputDialog(text="Introduce intervalo de envío de 2000 a 10000 ms",title="Intervalo nuevo")
     if not serOpen:
         print("Puerto serie no abierto")
         messagebox.showerror("Error","Puerto serie no abierto")
         return
+    DialogoIntervaloDHT = ctk.CTkInputDialog(text="Introduce intervalo de envío de 2000 a 10000 ms",title="Intervalo nuevo")
     try:
         IntervaloNuevo = int(DialogoIntervaloDHT.get_input())
-        if IntervaloNuevo > 2000 and IntervaloNuevo < 10000:
-            ser.write(f"7:{IntervaloNuevo}\n".encode('utf-8'))
-            RegistrarEvento("Comandos", f"Intervalo de envío cambiado a {IntervaloNuevo} ms")
-    except:
+    except (TypeError, ValueError):
         print("Intervalo invalido")
+        return
+    if 2000 <= IntervaloNuevo <= 10000:
+        ser.write(f"2:{IntervaloNuevo}\n".encode('utf-8'))
+        RegistrarEvento("Comandos", f"Intervalo de envío cambiado a {IntervaloNuevo} ms")
+    else:
+        messagebox.showerror("Error","Intervalo fuera de rango")
+
+def HCSR04Config():
+    if not serOpen:
+        print("Puerto serie no abierto")
+        messagebox.showerror("Error","Puerto serie no abierto")
+        return
+    Dialogo = ctk.CTkInputDialog(text="Introduce intervalo del radar de 200 a 5000 ms",title="Intervalo nuevo")
+    try:
+        IntervaloNuevo = int(Dialogo.get_input())
+    except (TypeError, ValueError):
+        print("Intervalo invalido")
+        return
+    if 200 <= IntervaloNuevo <= 5000:
+        ser.write(f"6:{IntervaloNuevo}\n".encode('utf-8'))
+        RegistrarEvento("Comandos", f"Intervalo del radar cambiado a {IntervaloNuevo} ms")
+    else:
+        messagebox.showerror("Error","Intervalo fuera de rango")
 
 def HCSR04Start():
     global HCSR04Status
@@ -732,6 +756,7 @@ def SeleccionarSatelite():
     RegistrarEvento("Comandos", "Cálculo de la media en el satélite")
     datosMediaTemp.clear()
     if serOpen:
+        ser.write(f"3:{limiteTempMedia}\n".encode('utf-8'))
         ser.write("4:1\n".encode('utf-8'))
 
 def actualizarLimite(event=None):
@@ -1063,11 +1088,11 @@ titulobotones2 = ctk.CTkLabel(frame_botones2,text="Controles sensor HCSR04",font
 titulobotones2.grid(row=0,column=0,columnspan=3,sticky="ew",padx=15,pady=(8,0))
 
 #Botones Marco Superior
-IniBotonHCSR04 = ctk.CTkButton(frame_botones2,text="▶️",command=HCSR04Start, font=("Roboto",50),fg_color=ColoresConfigurables["colorDHTBoton"],text_color="black",)
+IniBotonHCSR04 = ctk.CTkButton(frame_botones2,text="▶️",command=HCSR04Start, font=("Roboto",50),fg_color=ColoresConfigurables["colorUSOBoton"],text_color="black",)
 IniBotonHCSR04.grid(row=1,column=0,padx=5,pady=5,sticky="nsew")
-PararBotonHCSR04 = ctk.CTkButton(frame_botones2,text="⏸️",command=HCSR04Stop, font=("Roboto",50),fg_color=ColoresConfigurables["colorDHTBoton"],text_color="black",)
+PararBotonHCSR04 = ctk.CTkButton(frame_botones2,text="⏸️",command=HCSR04Stop, font=("Roboto",50),fg_color=ColoresConfigurables["colorUSOBoton"],text_color="black",)
 PararBotonHCSR04.grid(row=1,column=1,padx=5,pady=5,sticky="nsew")
-BotonConfiHCSR04 = ctk.CTkButton(frame_botones2,text="⚙️",command=DHTConfig, font=("Roboto",50),text_color="black",)
+BotonConfiHCSR04 = ctk.CTkButton(frame_botones2,text="⚙️",command=HCSR04Config, font=("Roboto",50),text_color="black",)
 BotonConfiHCSR04.grid(row=1,column=2,padx=5,pady=5,sticky="nsew")
 
 #Marco orbita de los botones
