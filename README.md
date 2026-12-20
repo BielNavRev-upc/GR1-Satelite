@@ -5,6 +5,7 @@ Sistema de satelite capaz de leer datos de sensores de temperatura, humedad y ul
 ## Version 1
 Creación e inicio del proyecto.
 En esta fase del proyecto conectamos dos placas de Arduino por cable en los puertos TX y RX para que el Arduino que cumple la función de satélite sea capaz de enviar datos a otro Arduino el cual funcionará como una estación de tierra y podrá, a través de una interfaz gráfica sencilla, mostrar los datos recibidos de temperatura y humedad. 
+
 <img width="400" height="400" alt="Imagen" src="v1.png" /> 
 
 [![Video de la versión 1](https://img.youtube.com/vi/4q85jlGGamI/hqdefault.jpg)](https://youtu.be/4q85jlGGamI)
@@ -2557,7 +2558,7 @@ Implementación del ground track para un mejor seguimiento de la misión y un si
 
 <img width="400" height="400" alt="Imagen" src="v3.png" /> 
 
-[![Video de la versión 4](https://img.youtube.com/vi/V-ZoL8rIrK8/hqdefault.jpg)](https://www.youtube.com/watch?v=V-ZoL8rIrK8)
+[![Video de la versión 4](https://img.youtube.com/vi/IsMtmx-8V2g/hqdefault.jpg)](https://youtu.be/IsMtmx-8V2g)
 
 ### 4.1 El Arduino satélite
 
