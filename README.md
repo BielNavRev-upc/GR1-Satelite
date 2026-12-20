@@ -5,7 +5,9 @@ Sistema de satelite capaz de leer datos de sensores de temperatura, humedad y ul
 ## Version 1
 Creación e inicio del proyecto.
 En esta fase del proyecto conectamos dos placas de Arduino por cable en los puertos TX y RX para que el Arduino que cumple la función de satélite sea capaz de enviar datos a otro Arduino el cual funcionará como una estación de tierra y podrá, a través de una interfaz gráfica sencilla, mostrar los datos recibidos de temperatura y humedad. 
-<img width="400" height="400" alt="Imagen" src="v1.png" /> [![Video de la versión 1](https://img.youtube.com/vi/V-ZoL8rIrK8/hqdefault.jpg)](https://www.youtube.com/watch?v=V-ZoL8rIrK8)
+<img width="400" height="400" alt="Imagen" src="v1.png" /> 
+
+[![Video de la versión 1](https://img.youtube.com/vi/4q85jlGGamI/hqdefault.jpg)](https://youtu.be/4q85jlGGamI)
 
 ### 1.1 El Arduino satélite
 El satélite tiene conectado un sensor de temperatura y humedad, el cual hará su función en periodos de tiempo determinados desde el código de Arduino y tiene una función incorporada para comprobar la correcta lectura de datos, la cual enviará un mensaje de error de lectura en caso de que ocurra. Además, el satélite enviará o dejará de enviar los datos a partir del momento en que la estación de tierra envíe un mensaje determinado. También se dispone de un led para confirmar el funcionamiento del satélite. 
@@ -127,7 +129,9 @@ La gráfica es la siguiente
 ## Version 2
 Implementación de las alarmas dentro de la GUI, 
 
-[![Video de la versión 2](https://img.youtube.com/vi/V-ZoL8rIrK8/hqdefault.jpg)](https://www.youtube.com/watch?v=V-ZoL8rIrK8)
+<img width="400" height="400" alt="Imagen" src="v2.png" /> 
+
+[![Video de la versión 2](https://img.youtube.com/vi/ery4VtAT7kw/hqdefault.jpg)](https://youtu.be/ery4VtAT7kw)
 
 ### 2.1 El Arduino satélite
 
@@ -138,6 +142,8 @@ Implementación de las alarmas dentro de la GUI,
 ## Version 3
 Implementación del sistema de comunicaciones LoRa
 
+<img width="400" height="400" alt="Imagen" src="v3.png" /> 
+
 [![Video de la versión 3](https://img.youtube.com/vi/V-ZoL8rIrK8/hqdefault.jpg)](https://www.youtube.com/watch?v=V-ZoL8rIrK8)
 
 ### 3.1 El Arduino satélite
@@ -147,7 +153,9 @@ Implementación del sistema de comunicaciones LoRa
 ### 3.3 La GUI
 
 ## Version 4
-Implementación de
+Implementación del ground track y sistema de turnos
+
+<img width="400" height="400" alt="Imagen" src="v3.png" /> 
 
 [![Video de la versión 4](https://img.youtube.com/vi/V-ZoL8rIrK8/hqdefault.jpg)](https://www.youtube.com/watch?v=V-ZoL8rIrK8)
 
@@ -157,8 +165,13 @@ Implementación de
 
 ### 4.3 La GUI
 
+## Proof-of-Concept de comunicacion en binario
+
+Aun que no se haya implementado, hay un proof of concept de la comunicación en binario con solo un sensor, el codigo ha sido mayoritariamente generado por IA e incluye una pequeña maquina de estado que se muestra en esta imagen:
+
+<img width="400" height="400" alt="Imagen" src="ground_state_machine.png" /> 
 
 ## <ins>Disclaimer IA:</ins>
 
-Ha habido uso de la IA para **debugging** y para consultar posibles **optimizaciones** en el codigo. 
-Se han usado modelos de pesos abiertos (Gemma 4 26B A4B QAT Q4_K_XL y Qwen 3.6 35B A3B Q4_K_XL) corriendo con inferencia local.
+Ha habido uso de la IA para **debugging**, para consultar posibles **optimizaciones** en el codigo y para hacer algunos de los tests unitarios y los proof-of-concepts (PoC)
+Se han usado modelos de pesos abiertos (Gemma 4 26B A4B QAT Q4_K_XL y Qwen 4 35B A3B Q4_K_XL) corriendo con inferencia local.
