@@ -24,6 +24,8 @@ Por lo tanto, en la versión 1 nuestro satélite es capaz de:
 
 
 El código del satélite durante las versión 1 es el siguiente:
+<details>
+   
 ```
 // Variables globales
 const int led1=12;
@@ -84,7 +86,7 @@ void loop() {
    delay(1000);
 }
 ```
-
+</details>
 
 ### 1.2 El Arduino receptor
 El receptor recibirá los datos de temperatura y los enviará a una interfaz gráfica para que el usuario pueda analizar los resultados en una gráfica temperatura&humedad-tiempo. A su vez, desde la interfaz gráfica el usuario puede detener o iniciar la lectura de datos a través de un botón de inicio y parada, señal que la interfaz enviará al receptor, y a su vez el receptor al satélite, deteniendo el funcionamiento del sensor hasta que se vuelva a accionar el botón.
@@ -97,6 +99,8 @@ Por lo tanto, en la versión 1 nuestro receptor es capaz de:
 
 
 El código del rceptor durante las versión 1 es el siguiente:
+<details>
+
 ```
 #include <SoftwareSerial.h>
 // Configura los pines digitales 10 y 11
@@ -120,14 +124,117 @@ void loop() {
    }
 }
 ```
+</details>
 
 ### 1.3 La GUI
 La GUI, también llamada interfaz gráfica, se encarga de recibir los datos enviados por el receptor y de mostrarlos al usuario en forma de una gráfica en función del tiempo. Al mismo tiempo, esta se encarga de indicar el inicio o parada del proceso de lectura y recepción de datos.
 
-La gráfica es la siguiente
+El código de la gráfica es el siguiente:
+
+<details>
+
+```
+#importar bibliotecas
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg 
+from matplotlib.figure import Figure 
+import serial
+from tkinter import *
+import threading
+import time
+
+ser = serial.Serial("/dev/ttyACM0",baudrate=9600, timeout = 1) # ComX en windows, substituir X por el que toque
+puntosMAX = 100 #limite puntos que se muestran
+
+dibujar = True #variable para actualizar el grafico
+datostemp = [] #lista datos
+
+#configuracion ventana i ejes
+fig = Figure(figsize=(5, 4), dpi=100)
+ax = fig.add_subplot(111)
+
+def LeerDatos (): 
+    global dibujar, datostemp #uso variabes gobales
+    while True:
+        try: #controlamos que se reciban bien los datos
+            linea = ser.readline().decode('utf-8').strip() #leemos lo recibido
+            if ":" in linea: #obtenemos los datos recibidos #comprobamos el formato
+                TempHum = linea.split(":")
+                Temp = float(TempHum[0])
+                Hum = float(TempHum[1])
+                print(f"Temp: {Temp} | Hum: {Hum}") #muestra en terminal los datos
+                
+                datostemp.append(Temp) #añade la temperatura a la lista de datos
+                
+                # Para tener la lista con los puntos especificados en puntosMAX
+                if len(datostemp) > puntosMAX:
+                    datostemp.pop(0) #elimina el dato mas antiguo
+        except Exception as e:
+            print(f"Error: {e}")
+        time.sleep(0.1) #pausa
+
+def ActualizarGrafico():
+    global dibujar, datostemp
+    if dibujar and len(datostemp) > 0:
+        ax.clear() #limpia el grafico
+        ax.plot(range(len(datostemp)),datostemp) #dibujo linea datos
+        ax.set_title("Datos Temperatura")
+        ax.set_ylabel("Temperatura")
+        ax.set_xlabel("Tiempo")
+        ax.set_xlim(0,puntosMAX)
+        ax.set_ylim(15, 35) 
+        canvas.draw() #actualiza la grafica
+
+    window.after(100,ActualizarGrafico) #actualiza cada 100 milisegundos
+    
+threading.Thread(target=LeerDatos, daemon = True).start() #El daemon=True indica que son codigos que pueden no 
+                                                          # considerarse acabados al cerrar el programa de python
+
+def IniciarClick ():
+    global dibujar
+    dibujar = True
+    ser.write("i".encode('utf-8')) #enviamos el mensaje de iniciar
+def PararClick ():
+    global dibujar
+    dibujar = False
+    ser.write("p".encode('utf-8')) #enviamos el mensaje de parar
+def ReanudarClick ():
+    global dibujar
+    dibujar = True
+    ser.write("r".encode('utf-8')) #enviamos el mensaje de reanudar
+#configuracion de la ventana principal
+window = Tk()
+window.geometry("1200x800")
+window.rowconfigure(0, weight=1)
+window.rowconfigure(1, weight=2)
+window.rowconfigure(2, weight=2)
+window.columnconfigure(0, weight=1)
+window.columnconfigure(1, weight=1)
+window.columnconfigure(2, weight=1)
+#configuracion titulo
+tituloLabel = Label(window, text = "Mi programa", font=("Courier", 20, "italic"))
+tituloLabel.grid(row=0, column=0, columnspan=3, padx=5, pady=5, sticky=N + S + E + W)
+
+#configuracion botones interfaz
+InicioButton = Button(window, text="Inicio", bg='green', fg="white",command=IniciarClick)
+InicioButton.grid(row=2, column=0, padx=5, pady=5, sticky=N + S + E + W)
+PararButton = Button(window, text="Parar", bg='red', fg="white", command = PararClick)
+PararButton.grid(row=2, column=1, padx=5, pady=5, sticky=N + S + E + W)
+ReanudarButton = Button(window, text="Reanudar", bg='yellow', fg="black", command = ReanudarClick)
+ReanudarButton.grid(row=2, column=2, padx=5, pady=5, sticky=N + S + E + W)
+
+#integra el grafico en la ventana
+canvas = FigureCanvasTkAgg(fig, master=window)
+canvas.get_tk_widget().grid(row=1, column=0, columnspan=3, padx=10, pady=10, sticky=N + S + E + W)
+
+window.after(100,ActualizarGrafico) #llama a la funcion que actualiza el grafico
+
+window.mainloop() #loop para matener la ventana principal abierta
+```
+</details>
+
 
 ## Version 2
-Implementación de las alarmas dentro de la GUI, 
+Implementación de las alarmas dentro de la GUI,
 
 <img width="400" height="400" alt="Imagen" src="v2.png" /> 
 
@@ -138,6 +245,7 @@ Implementación de las alarmas dentro de la GUI,
 ### 2.2 El Arduino receptor
 
 ### 2.3 La GUI
+
 
 ## Version 3
 Implementación del sistema de comunicaciones LoRa
@@ -151,6 +259,7 @@ Implementación del sistema de comunicaciones LoRa
 ### 3.2 El Arduino receptor
 
 ### 3.3 La GUI
+
 
 ## Version 4
 Implementación del ground track y sistema de turnos
@@ -168,7 +277,6 @@ Implementación del ground track y sistema de turnos
 ## Proof-of-Concept de comunicacion en binario
 
 Aun que no se haya implementado, hay un proof of concept de la comunicación en binario con solo un sensor, el codigo ha sido mayoritariamente generado por IA e incluye una pequeña maquina de estado que se muestra en esta imagen:
-
 <img width="400" height="400" alt="Imagen" src="ground_state_machine.png" /> 
 
 ## <ins>Disclaimer IA:</ins>
