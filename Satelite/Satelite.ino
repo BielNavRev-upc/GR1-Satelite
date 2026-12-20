@@ -324,7 +324,7 @@ void GCMDControl(char *line) {
     MediaState = false;
     Serial.println(F("Temp average DISABLED"));
   } else if (strncmp(line, "3:", 2) == 0) {
-    limiteTempMedia = atof(line + 2);
+    limiteTempMedia = atol(line + 2)/10.0;
     contadorMediasAltas = 0;        // fresh counter for the new threshold
     Serial.print(F("Temp average limit set to "));
     Serial.println(limiteTempMedia);

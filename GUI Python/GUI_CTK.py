@@ -24,6 +24,7 @@ puntosMax = 150
 datosTemp = []
 datosHum = []
 datosRadar=[]
+historialRadar = []
 datosOrbita = []
 puntosOrb = 50
 DHTStatus = False
@@ -365,6 +366,9 @@ def RadarDatos(Datos):
         if dist == 0:
             dist = 0.1
         datosRadar.append((angulo, dist))
+        historialRadar.append((angulo, dist))
+        if len(historialRadar) > 5000:
+            historialRadar.pop(0)
         GrafRADARDirty = True
         if len(datosRadar) > 3:
             datosRadar.pop(0)
@@ -665,7 +669,7 @@ def DHTConfig():
         print("Intervalo invalido")
         return
     if 2000 <= IntervaloNuevo <= 10000:
-        ser.write(f"2:{IntervaloNuevo}\n".encode('utf-8'))
+        ser.write(f"7:{IntervaloNuevo}\n".encode('utf-8'))
         RegistrarEvento("Comandos", f"Intervalo de envío cambiado a {IntervaloNuevo} ms")
     else:
         messagebox.showerror("Error","Intervalo fuera de rango")
@@ -682,7 +686,7 @@ def HCSR04Config():
         print("Intervalo invalido")
         return
     if 200 <= IntervaloNuevo <= 5000:
-        ser.write(f"6:{IntervaloNuevo}\n".encode('utf-8'))
+        ser.write(f"9:{IntervaloNuevo}\n".encode('utf-8'))
         RegistrarEvento("Comandos", f"Intervalo del radar cambiado a {IntervaloNuevo} ms")
     else:
         messagebox.showerror("Error","Intervalo fuera de rango")
@@ -756,7 +760,7 @@ def SeleccionarSatelite():
     RegistrarEvento("Comandos", "Cálculo de la media en el satélite")
     datosMediaTemp.clear()
     if serOpen:
-        ser.write(f"3:{limiteTempMedia}\n".encode('utf-8'))
+        ser.write(f"3:{int(round(limiteTempMedia*10))}\n".encode('utf-8'))
         ser.write("4:1\n".encode('utf-8'))
 
 def actualizarLimite(event=None):
@@ -764,7 +768,7 @@ def actualizarLimite(event=None):
     try:
         limiteTempMedia = float(entryLimiteTemp.get())
         if serOpen and calcular == "satelite": #cambiar el nuevo limite de temperatura en el arduino satelite
-            ser.write(f"3:{limiteTempMedia}\n".encode('utf-8'))
+            ser.write(f"{int(round(limiteTempMedia*10))}\n".encode('utf-8'))
     except ValueError:
         pass
 
@@ -871,7 +875,7 @@ def ExportarExcel():
         # 3. Hoja de Radar HC-SR04
         ws_rad = wb.create_sheet(title="Radar HC-SR04")
         estilo_cabecera(ws_rad, ["Muestra", "Ángulo (°)", "Distancia (cm)"], [12, 14, 16])
-        for i, (ang, dist) in enumerate(datosRadar, start=1):
+        for i, (ang, dist) in enumerate(historialRadar, start=1):
             ws_rad.append([i, ang, dist])
 
         # 4. Hoja de Órbita
