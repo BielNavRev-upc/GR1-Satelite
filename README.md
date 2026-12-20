@@ -234,13 +234,14 @@ window.mainloop() #loop para matener la ventana principal abierta
 
 
 ## Version 2
-Implementación de las alarmas dentro de la GUI,
+Para la versión 2 hemos implementado las alarmas dentro de la GUI, para un ensamblaje más rápido y eficiente y de esa manera poder verlo todo desde la pantalla sin tener que revisar los leds físicos y la pantalla mostrada por la GUI. Respecto al satélite, ahora cuenta con un sensor de distancia cuya señal será mostrada en una gráfica dinámica.
 
 <img width="400" height="400" alt="Imagen" src="v2.png" /> 
 
 [![Video de la versión 2](https://img.youtube.com/vi/ery4VtAT7kw/hqdefault.jpg)](https://youtu.be/ery4VtAT7kw)
 
 ### 2.1 El Arduino satélite
+
 
 El código del satélite durante las versión 2 es el siguiente:
 
