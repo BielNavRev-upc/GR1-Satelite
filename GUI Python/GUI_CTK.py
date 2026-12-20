@@ -6,6 +6,7 @@ import time
 import threading
 import numpy as np
 from matplotlib.ticker import ScalarFormatter
+import matplotlib.dates as mdates
 from datetime import datetime
 import os
 from tkinter import messagebox
@@ -21,8 +22,9 @@ limiteRegistrado = 30.0
 
 # Variables globales
 puntosMax = 150
-datosTemp = []
-datosHum = []
+ventanaTiempoGraficaS = 120.0  # ventana de tiempo visible en la gráfica de temp/humedad, en segundos
+datosTemp = []   # ahora guarda tuplas (marca de tiempo time.time(), valor)
+datosHum = []    # ahora guarda tuplas (marca de tiempo time.time(), valor)
 datosRadar=[]
 historialRadar = []
 datosOrbita = []
@@ -132,6 +134,22 @@ def CambiarPuertoSerie():
     port = nuevo
     AbrirSerial()
    
+
+# --- Utilidades de tiempo para la gráfica de temperatura/humedad ---
+def UltimoInstante():
+    # Instante real de la última medida recibida (o el actual si todavía no hay datos)
+    referencias = [lista[-1][0] for lista in (datosTemp, datosHum, datosMediaTemp) if lista]
+    return max(referencias) if referencias else time.time()
+
+def PurgarMedidasAntiguas():
+    # Elimina las medidas que ya han salido de la ventana temporal de la gráfica
+    limite = UltimoInstante() - ventanaTiempoGraficaS
+    while datosTemp and datosTemp[0][0] < limite:
+        datosTemp.pop(0)
+    while datosHum and datosHum[0][0] < limite:
+        datosHum.pop(0)
+    while datosMediaTemp and datosMediaTemp[0][0] < limite:
+        datosMediaTemp.pop(0)
 
 #Grafica TH
 GrafDHT = Figure(figsize=(5,4),dpi=100)
@@ -330,12 +348,15 @@ def SensorDHT(Datos):
         Temp = float(TempHum[0])
         Hum = float(TempHum[1])
         print(f"Temp: {Temp} | Hum: {Hum}") #muestra en terminal los datos
-        datosTemp.append(Temp) #añade la temperatura a la lista de datos
-        datosHum.append(Hum) #añade la humedad a la lista de datos
+        momentoRecepcion = time.time() #instante real en el que llega la medida
+        datosTemp.append((momentoRecepcion, Temp)) #añade la temperatura con su marca de tiempo
+        datosHum.append((momentoRecepcion, Hum)) #añade la humedad con su marca de tiempo
         if ErrorSensorDHT:
             RegistrarEvento("Alarmas", "Sensor DHT recuperado")
         ErrorSensorDHT = False
         GrafDHTDirty = True
+        # Eliminamos las medidas que ya han salido de la ventana temporal
+        PurgarMedidasAntiguas()
     # Para tener la lista con los puntos especificados en puntosMAX
         if len(datosTemp) > puntosMax:
             datosTemp.pop(0) #elimina el dato mas antiguo
@@ -348,7 +369,7 @@ def RecibirMediaSatelite(Datos):
     global datosMediaTemp, GrafDHTDirty
     try:
         mediaSat = float(Datos)
-        datosMediaTemp.append(mediaSat)
+        datosMediaTemp.append((time.time(), mediaSat)) #guardamos también la hora de recepción
         if len(datosMediaTemp) > puntosMax:
             datosMediaTemp.pop(0)
         AlarmaMediaTemp(mediaSat)
@@ -447,9 +468,10 @@ def CalculoDatosTemp(): #calcula la media de los 10 ultimos datos de temperatura
     global calcular
     if calcular == "python":
         if len(datosTemp) >= 10:
-            ultimos_10 = datosTemp[-10:]
+            ultimos_10 = [valor for _, valor in datosTemp[-10:]]
             media_calc = sum(ultimos_10) / 10
-            datosMediaTemp.append(media_calc)
+            # La media se guarda con la hora de la última medida usada
+            datosMediaTemp.append((datosTemp[-1][0], media_calc))
             if len(datosMediaTemp) > puntosMax:
                 datosMediaTemp.pop(0)
             AlarmaMediaTemp(media_calc)
@@ -465,22 +487,32 @@ def ActuGraf():
     global datosHum,datosTemp
     ax.clear() #limpia el grafico
     ax.set_facecolor(ColoresConfigurables["graficaFondo"])
-    ax.plot(range(len(datosTemp)),datosTemp,color=ColoresConfigurables["colorLTemp"],label="Temperatura") #dibuja Temperatura
-    ax.plot(range(len(datosHum)),datosHum,color=ColoresConfigurables["colorLHum"],label="Humedad") #dibuja Humedad
+    # Cada medida se dibuja en su hora real de recepción
+    if datosTemp:
+        ax.plot([datetime.fromtimestamp(t) for t, _ in datosTemp], [v for _, v in datosTemp],
+                color=ColoresConfigurables["colorLTemp"],label="Temperatura") #dibuja Temperatura
+    if datosHum:
+        ax.plot([datetime.fromtimestamp(t) for t, _ in datosHum], [v for _, v in datosHum],
+                color=ColoresConfigurables["colorLHum"],label="Humedad") #dibuja Humedad
     #linea temperatura media en la grafica
     if len(datosMediaTemp) > 0:
-        ax.plot(range(len(datosMediaTemp)), datosMediaTemp, color=ColoresConfigurables["colorLMedia"], label="Media Temp (10)")
+        ax.plot([datetime.fromtimestamp(t) for t, _ in datosMediaTemp], [v for _, v in datosMediaTemp],
+                color=ColoresConfigurables["colorLMedia"], label="Media Temp (10)")
 
     ax.legend()
     ColorBorde = ColoresConfigurables["graficaBordes"]
     ax.set_title("Datos Temperatura y humedad",color=ColorBorde)
     ax.set_ylabel("Temperatura y humedad",color=ColorBorde)
-    ax.set_xlabel("Tiempo",color=ColorBorde)
-    ax.set_xlim(0,puntosMax)
+    ax.set_xlabel("tiempo",color=ColorBorde)
+    # El eje x va en hora real (HH:MM:SS) y la vista se ajusta a la ventana temporal
+    ax.xaxis.set_major_locator(mdates.AutoDateLocator(minticks=3, maxticks=8))
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M:%S"))
+    tRef = UltimoInstante()
+    ax.set_xlim(datetime.fromtimestamp(tRef - ventanaTiempoGraficaS),
+                datetime.fromtimestamp(tRef + ventanaTiempoGraficaS * 0.02))
     ax.tick_params(axis='both',which='both',color=ColorBorde,labelcolor=ColorBorde)
     for spine in ax.spines.values():
         spine.set_color(ColorBorde)
-    ax.tick_params(axis='x', which='both', length=0, labelbottom=False)
     ax.set_ylim(10, 90)
     GraficaDHT.draw() #actualiza la grafica
 
@@ -572,7 +604,7 @@ def RefreshGUI():
             colorAlarmaMediaTemp = "#EB3D3D"
 
     if len(datosMediaTemp) > 0:
-        lblMediaTiempoReal.configure(text=f"Temp. Media Actual: {datosMediaTemp[-1]:.2f} °C")
+        lblMediaTiempoReal.configure(text=f"Temp. Media Actual: {datosMediaTemp[-1][1]:.2f} °C")
     else:
         lblMediaTiempoReal.configure(text="Temp. Media Actual: Esperando datos...")
 
@@ -864,13 +896,14 @@ def ExportarExcel():
 
         # 2. Hoja de Telemetría DHT
         ws_dht = wb.create_sheet(title="Telemetria DHT")
-        estilo_cabecera(ws_dht, ["Muestra", "Temperatura (°C)", "Humedad (%)", "Media (ultimos 10 datos)"], [12, 18, 15, 18])
+        estilo_cabecera(ws_dht, ["Muestra", "Hora de recepción", "Temperatura (°C)", "Humedad (%)", "Media (ultimos 10 datos)"], [12, 22, 18, 15, 18])
         max_len = max(len(datosTemp), len(datosHum), len(datosMediaTemp))
         for i in range(max_len):
-            t = datosTemp[i] if i < len(datosTemp) else ""
-            h = datosHum[i] if i < len(datosHum) else ""
-            m = datosMediaTemp[i] if i < len(datosMediaTemp) else ""
-            ws_dht.append([i + 1, t, h, m])
+            t = datetime.fromtimestamp(datosTemp[i][0]).strftime("%Y-%m-%d %H:%M:%S") if i < len(datosTemp) else ""
+            temp = datosTemp[i][1] if i < len(datosTemp) else ""
+            h = datosHum[i][1] if i < len(datosHum) else ""
+            m = datosMediaTemp[i][1] if i < len(datosMediaTemp) else ""
+            ws_dht.append([i + 1, t, temp, h, m])
 
         # 3. Hoja de Radar HC-SR04
         ws_rad = wb.create_sheet(title="Radar HC-SR04")
