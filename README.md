@@ -234,7 +234,7 @@ window.mainloop() #loop para matener la ventana principal abierta
 
 
 ## Version 2
-Para la versión 2 hemos implementado las alarmas dentro de la GUI, para un ensamblaje más rápido y eficiente y de esa manera poder verlo todo desde la pantalla sin tener que revisar los leds físicos y la pantalla mostrada por la GUI. Respecto al satélite, ahora cuenta con un sensor de distancia cuya señal será mostrada en una gráfica dinámica.
+Para la versión 2 hemos implementado alarmas dentro de la GUI, para un ensamblaje más rápido y eficiente y de esa manera poder verlo todo desde la pantalla sin tener que revisar los leds físicos y la pantalla mostrada por la GUI. Respecto al satélite, ahora cuenta con un sensor de distancia cuya señal será mostrada en una gráfica dinámica. Y ahora el usuario puede pinchar un botón el cual calculará la media de las últimas 10 temperaturas registradas.
 
 <img width="400" height="400" alt="Imagen" src="v2.png" /> 
 
@@ -242,6 +242,22 @@ Para la versión 2 hemos implementado las alarmas dentro de la GUI, para un ensa
 
 ### 2.1 El Arduino satélite
 
+Para esta versión el satélite es capaz de todo lo anterior mostrado en la V1, y ahora también de detectar distancias.
+
+Las capacidades totales son:
+<details>
+
+-1º Leer datos de temperatura y humedad y enviarlos al receptor a 9600 baudens.
+
+-2º Comprobar que dichas lecturas son correctas y reaccionar en su debido caso.
+
+-3º Enviar o dejar de enviar los datos según el receptor, desde la interfaz gráfica, se lo ordene.
+
+-4º Mostrarnos que funciona con un led a modo de heartbeat.
+
+-5º Detectar distancias con un sensor de ultrasonidos.
+
+</details>
 
 El código del satélite durante las versión 2 es el siguiente:
 
@@ -445,6 +461,16 @@ float getDistancia() {
 
 ### 2.2 El Arduino receptor
 
+Capacidades del receptor:
+
+<details>
+
+-1º Recibir datos de temperatura y humedad y enviarlos al GUI para su analisis posterior.
+
+-2º Enviar un mensaje al satélite para el inicio o la parada de envío de datos, según se le ordene desde la interfaz gráfica.
+
+</details>
+
 El código del receptor durante las versión 2 es el siguiente:
 
 <details>
@@ -570,6 +596,8 @@ void ErrorTHCheck(unsigned long Now){
 </details>
 
 ### 2.3 La GUI
+
+El usuario ahora puede ver una gráfica dinámica de la distancia que detecta el sensor de ultrasonido y seleccionar una temperatura la cual se debería considerar "alarmante" y dar un aviso. Además el usuario ahora tiene la capacidad de cambiar los colores de las gráficas de temperatura y humedad y radar. Y como punto adicional, el usuario puede cerrar o abrir el puerto serie desde la propia interfaz gráfica, para más libertad.
 
 Su código es el siguiente:
 
@@ -1166,13 +1194,34 @@ window.mainloop()
 
 
 ## Version 3
-Implementación del sistema de comunicaciones LoRa
+Implementación del sistema de comunicaciones LoRa y de la simulación orbital 3D.
 
 <img width="400" height="400" alt="Imagen" src="v3.png" /> 
 
 [![Video de la versión 3](https://img.youtube.com/vi/V-ZoL8rIrK8/hqdefault.jpg)](https://www.youtube.com/watch?v=V-ZoL8rIrK8)
 
 ### 3.1 El Arduino satélite
+
+Ahora el satélite también puede simular una órbita polar alrededor de la Tierra.
+
+Las capacidades totales son:
+<details>
+
+-1º Leer datos de temperatura y humedad y enviarlos al receptor a 9600 baudens.
+
+-2º Comprobar que dichas lecturas son correctas y reaccionar en su debido caso.
+
+-3º Enviar o dejar de enviar los datos según el receptor, desde la interfaz gráfica, se lo ordene.
+
+-4º Mostrarnos que funciona con un led a modo de heartbeat.
+
+-5º Detectar distancias con un sensor de ultrasonidos.
+
+-6º Simular una órbita polar que pasa por Castelldefels.
+
+
+</details>
+
 
 El código del satélite durante las versión 3 es el siguiente:
 
