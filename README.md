@@ -1202,7 +1202,7 @@ Implementación del sistema de comunicaciones LoRa y de la simulación orbital 3
 
 ### 3.1 El Arduino satélite
 
-Ahora el satélite también puede simular una órbita polar alrededor de la Tierra.
+Ahora el satélite también puede simular una órbita polar alrededor de la Tierra y tiene un chekcsum para asegurarse de la fiabilidad de los mensajes enviados.
 
 Las capacidades totales son:
 <details>
@@ -1218,6 +1218,8 @@ Las capacidades totales son:
 -5º Detectar distancias con un sensor de ultrasonidos.
 
 -6º Simular una órbita polar que pasa por Castelldefels.
+
+-7º Calcular un checksum para asegurarse que ningún mensaje haya sido corrompido.
 
 
 </details>
@@ -1519,6 +1521,9 @@ void loop() {
 
 ### 3.2 El Arduino receptor
 
+El receptor ahora se comunica con el satélite a través de un sistema de comunicaciones a distancia LoRa.
+También comprobará que se haya efectuado un checksum.
+
 El código del receptor durante las versión 3 es el siguiente:
 
 <details>
@@ -1658,6 +1663,9 @@ void loop() {
 </details>
 
 ### 3.3 La GUI
+
+Ahora la GUI también puede mostrar una órbita polar calculada por el propio satélite.
+Además ahora la GUI también recibirá el checksum del satélite. Adicionalmente se ha implementado un registro de eventos de la misión, que registrará cada botón oprimido o error ocurrido.
 
 El código del la GUI durante las versión 3 es el siguiente:
 
@@ -2545,13 +2553,39 @@ window.mainloop()
 
 
 ## Version 4
-Implementación del ground track y sistema de turnos
+Implementación del ground track para un mejor seguimiento de la misión y un sistema de turnos para una mejor comunicación entre los Arduinos.
 
 <img width="400" height="400" alt="Imagen" src="v3.png" /> 
 
 [![Video de la versión 4](https://img.youtube.com/vi/V-ZoL8rIrK8/hqdefault.jpg)](https://www.youtube.com/watch?v=V-ZoL8rIrK8)
 
 ### 4.1 El Arduino satélite
+
+Finalmente, se ha añadido un sistema de turnos para que el satélite y el receptor se comuniquen sin problemas. Además de haber cambiado el ritmo de comuncación entre LoRas a 19200 baudens.
+
+Las funcionalidades finales del satélite son:
+
+<details>
+
+-1º Leer datos de temperatura y humedad y enviarlos al receptor a 19200 baudens.
+
+-2º Comprobar que dichas lecturas son correctas y reaccionar en su debido caso.
+
+-3º Enviar o dejar de enviar los datos según el receptor, desde la interfaz gráfica, se lo ordene.
+
+-4º Mostrarnos que funciona con un led a modo de heartbeat.
+
+-5º Detectar distancias con un sensor de ultrasonidos.
+
+-6º Simular una órbita polar que pasa por Castelldefels.
+
+-7º Checksum para reenviar datos no enviados por el satélite
+
+-8º Comunicación por turnos.
+
+
+</details>
+
 
 El código final del satélite es el siguiente:
 
