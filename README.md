@@ -2558,7 +2558,7 @@ Implementación del ground track para un mejor seguimiento de la misión y un si
 
 <img width="400" height="400" alt="Imagen" src="v3.png" /> 
 
-[![Video de la versión 4](https://img.youtube.com/vi/IsMtmx-8V2g/hqdefault.jpg)](https://youtu.be/IsMtmx-8V2g)
+[![Video de la versión 4](https://img.youtube.com/vi/u3dpB1yhOus/hqdefault.jpg)](https://youtu.be/u3dpB1yhOus)
 
 ### 4.1 El Arduino satélite
 
